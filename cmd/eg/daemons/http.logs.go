@@ -2,10 +2,13 @@ package daemons
 
 import (
 	"context"
+	"bytes"
 	"errors"
+	"io/fs"
 	"log"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/egdaemon/eg/computeapi"
 	"github.com/egdaemon/eg/internal/uuidx"
@@ -29,7 +32,10 @@ func NewLogsHandler() *LogsHandler {
 
 // LogsHandler implements GET /c/logs/{id}: it streams the log of the workload
 // as it is written (tail -f) until the workload completes or the client goes
-// away. the request must present a log token (computeapi.LogClaims) for the
+// away. a request with a Range header is answered with that part of the log as it is
+// right now (206, or 416 when it starts past the end) and does not follow it, Content-Range
+// tells where the part sits and how large the log was. a log that doesn't exist yet is empty.
+// the request must present a log token (computeapi.LogClaims) for the
 // workload signed with this runner's secret. the optional offset query
 // parameter resumes the stream from the given byte offset.
 // Dirs/Secret are exported so tests can point this at an isolated SpoolDirs
@@ -81,6 +87,12 @@ func (t *LogsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
+
+	if !stringsx.Blank(r.Header.Get("Range")) {
+		t.slice(w, r, uid)
+		return
+	}
+
 	w.WriteHeader(http.StatusOK)
 
 	rc := http.NewResponseController(w)
@@ -93,4 +105,22 @@ func (t *LogsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err = t.Dirs.Follow(r.Context(), uid, offset, w, flush); err != nil && !errors.Is(err, context.Canceled) {
 		log.Println(errorsx.Wrapf(err, "log stream failed: %s", uid))
 	}
+}
+
+// slice answers a Range request with part of the log as it is right now.
+func (t *LogsHandler) slice(w http.ResponseWriter, r *http.Request, uid uuidx.UUID) {
+	logs, err := t.Dirs.OpenLogs(uid)
+	if errors.Is(err, fs.ErrNotExist) {
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(nil))
+		return
+	}
+
+	if err != nil {
+		log.Println(errorsx.Wrapf(err, "unable to open logs: %s", uid))
+		errorsx.Log(httpx.WriteEmptyJSON(w, http.StatusInternalServerError))
+		return
+	}
+	defer logs.Close()
+
+	http.ServeContent(w, r, "", time.Time{}, logs)
 }

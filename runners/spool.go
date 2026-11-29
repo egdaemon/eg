@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/egdaemon/eg"
 	"github.com/egdaemon/eg/internal/asyncx"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/fsx"
@@ -93,6 +94,12 @@ func (t SpoolDirs) Locate(uid uuidx.UUID) (dir string, ok bool) {
 	}
 
 	return "", false
+}
+
+// OpenLogs opens the log of the workload uid as it is right now. the error satisfies
+// errors.Is(err, fs.ErrNotExist) while the workload hasn't created its log yet.
+func (t SpoolDirs) OpenLogs(uid uuidx.UUID) (*os.File, error) {
+	return os.Open(filepath.Join(t.Path(uid).Resolve(workdirname, eg.RuntimeDirectory), DaemonLogName))
 }
 
 // Cancel requests cancellation of the workload uid by touching a marker file within its spool directory.

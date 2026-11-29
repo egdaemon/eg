@@ -144,6 +144,63 @@ func TestLogsHandler(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "done\n", string(remaining))
 	})
+
+	t.Run("range requests", func(t *testing.T) {
+		dirs := runners.NewSpoolDir(t.TempDir())
+		srv := newLogsServer(t, dirs)
+		uid := uuidx.NewV7()
+		logs := runningLog(t, dirs, uid)
+		_, err := logs.WriteString("0123456789")
+		require.NoError(t, err)
+
+		for _, c := range []struct {
+			name   string
+			header string
+			status int
+			rng    string
+			body   string
+		}{
+			{"bounded", "bytes=2-5", http.StatusPartialContent, "bytes 2-5/10", "2345"},
+			{"open ended", "bytes=7-", http.StatusPartialContent, "bytes 7-9/10", "789"},
+			{"suffix", "bytes=-4", http.StatusPartialContent, "bytes 6-9/10", "6789"},
+			{"suffix larger than the log", "bytes=-40", http.StatusPartialContent, "bytes 0-9/10", "0123456789"},
+			{"past the end", "bytes=10-", http.StatusRequestedRangeNotSatisfiable, "bytes */10", ""},
+		} {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/c/logs/"+uid.String(), nil)
+			require.NoError(t, err)
+			req.Header.Set("Authorization", logsToken(t, uid.String()))
+			req.Header.Set("Range", c.header)
+			resp, err := srv.Client().Do(req)
+			require.NoError(t, err, c.name)
+			body, err := io.ReadAll(resp.Body)
+			require.NoError(t, err, c.name)
+			require.NoError(t, resp.Body.Close())
+			require.Equal(t, c.status, resp.StatusCode, c.name)
+			require.Equal(t, c.rng, resp.Header.Get("Content-Range"), c.name)
+			if c.status == http.StatusPartialContent {
+				require.Equal(t, c.body, string(body), c.name)
+			}
+		}
+	})
+
+	t.Run("range request before the log exists", func(t *testing.T) {
+		dirs := runners.NewSpoolDir(t.TempDir())
+		srv := newLogsServer(t, dirs)
+		uid := uuidx.NewV7()
+		require.NoError(t, os.MkdirAll(dirs.Path(uid).Resolve(), 0700))
+
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/c/logs/"+uid.String(), nil)
+		require.NoError(t, err)
+		req.Header.Set("Authorization", logsToken(t, uid.String()))
+		req.Header.Set("Range", "bytes=0-")
+		resp, err := srv.Client().Do(req)
+		require.NoError(t, err)
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		require.Empty(t, body)
+	})
 }
 
 func mustExpired(t *testing.T, wid string) string {

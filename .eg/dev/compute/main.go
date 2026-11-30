@@ -39,14 +39,13 @@ func daemon(ctx context.Context, op eg.Op) error {
 	return err
 }
 
-// daemonenv prints what the daemon's unit sees, which is not the workload's environment: the unit inherits the user
+// daemonenv prints what the daemon's unit sees, which is not the workload's environment: the unit gets the system
 // manager's environment plus the environment file, so this runs a probe through the same systemd-run the daemon uses.
-// it answers which podman the daemon talks to: the socket eg picks (the user's when it exists, otherwise the root one),
-// the one podman reports, and the user manager's environment. secrets are filtered out.
+// it answers which podman the daemon talks to: the socket eg picks (the user's when it exists, otherwise the root one)
+// and the one podman reports. secrets are filtered out.
 func daemonenv(ctx context.Context, op eg.Op) error {
 	probe := `echo "== identity"; id
 echo "== unit environment"; env | sort | grep -vE "SEED|TOKEN|SECRET|PASSWORD|KEY"
-echo "== user manager environment"; systemctl --user show-environment | grep -vE "SEED|TOKEN|SECRET|PASSWORD|KEY"
 echo "== sockets eg chooses between"; ls -ld /var/run/user/$(id -u)/podman/podman.sock /run/podman/podman.sock 2>&1
 echo "== podman"; podman info --format 'remote socket: {{.Host.RemoteSocket.Path}} exists={{.Host.RemoteSocket.Exists}} rootless={{.Host.Security.Rootless}} graphroot={{.Store.GraphRoot}}' 2>&1
 echo "== mounts"; grep -E ' /proc(/[a-z_]+)* ' /proc/self/mountinfo
@@ -55,8 +54,8 @@ echo "== pause processes"; ps -eo pid,user,args | grep '[c]atatonit'`
 	return shell.Run(
 		ctx,
 		shell.New(
-			"XDG_RUNTIME_DIR=/run/user/$(id -u) systemd-run --user --wait --pipe --property=EnvironmentFile=${COMPUTE_ENV} sh -c \"$PROBE\"",
-		).Environ("COMPUTE_ENV", egenv.DirectoryWorkload("compute.env")).Environ("PROBE", probe).Lenient(true),
+			"systemd-run --wait --pipe --setenv=HOME=/root --property=EnvironmentFile=${COMPUTE_ENV} sh -c \"$PROBE\"",
+		).Environ("COMPUTE_ENV", egenv.DirectoryWorkload("compute.env")).Environ("PROBE", probe).Privileged().Lenient(true),
 	)
 }
 
@@ -90,22 +89,26 @@ func run(ctx context.Context, _ eg.Op) error {
 		// the daemon registers with a different key, derived from the seed by bootstrap env, so it is granted here using the login key.
 		runtime.Newf("%s actl authorize seed --account-id=${EG_ACCOUNT} ${EG_DEV_SEED}", egbin).Attempts(8),
 		// bootstrap env derives the daemon's seed the same way authorize seed does, and the daemon consumes the derived value.
-		runtime.Newf("%s actl bootstrap env daemon --account=${EG_ACCOUNT} --seed=${EG_DEV_SEED} --api --vram=0B -e EG_COMPUTE_TLS_INSECURE=true | tee %s | %s secrets redact", egbin, envfile, egbin),
+		// the containers the daemon runs reach egmeta's development services on the host, see containers.conf.
+		runtime.Newf("install -D -m 0644 %s /etc/containers/containers.conf.d/eg-dev-compute.conf", egenv.WorkingDirectory(".eg", "dev", "compute", "containers.conf")).Privileged(),
+		runtime.Newf("%s actl bootstrap env daemon --account=${EG_ACCOUNT} --seed=${EG_DEV_SEED} --api --vram=0B -e EG_COMPUTE_TLS_INSECURE=true -e EG_COMPUTE_PODMAN_WORKLOAD=true | tee %s | %s secrets redact", egbin, envfile, egbin),
 	)
 	if err != nil {
 		return err
 	}
 
-	// the daemon builds containers, nested inside this one that needs the user's systemd session to create scopes.
-	// so it runs as a unit of the user's systemd manager, which loads the daemon's environment from the file. the unit
-	// has its own environment, so an EG_SSH_KEY_SEED exported by the launching shell can't take precedence over the
-	// derived EG_ENTROPY_SEED the daemon must use. no machinectl and no privileges are needed: systemd-run only needs to
-	// be told where the user's bus is, a plain workload process doesn't have XDG_RUNTIME_DIR.
+	// the daemon builds and runs containers nested inside this one, so it runs as a system unit: its podman is then
+	// root of the workload's user namespace, whose /proc masks aren't locked, so nested containers mount a /proc of
+	// their own. egd's rootless podman would create a user namespace of its own, where they are, see podmanx.Workload.
+	// the unit loads the daemon's environment from the file and has its own environment otherwise, so an
+	// EG_SSH_KEY_SEED exported by the launching shell can't take precedence over the derived EG_ENTROPY_SEED the daemon
+	// must use. the environment file declares the workload (EG_COMPUTE_PODMAN_WORKLOAD) so the daemon's podman runs with eg's
+	// workload configuration. a system unit has no HOME, the daemon derives its cache and keys from it.
 	return shell.Run(
 		ctx,
-		shell.New(
-			"XDG_RUNTIME_DIR=/run/user/$(id -u) systemd-run --unit=eg-compute-daemon --wait --pipe --property=EnvironmentFile=${COMPUTE_ENV} bash -c 'set -o pipefail; ~/go/bin/eg --hotswap daemon --network-host |& tee >(systemd-cat -t eg-compute-daemon)'",
-		).Environ("COMPUTE_ENV", envfile).Timeout(egenv.TTL()),
+		shell.Newf(
+			"systemd-run --unit=eg-compute-daemon --wait --pipe --setenv=HOME=/root --property=EnvironmentFile=${COMPUTE_ENV} bash -c 'set -o pipefail; %s --hotswap daemon |& tee >(systemd-cat -t eg-compute-daemon)'", egbin,
+		).Environ("COMPUTE_ENV", envfile).Privileged().Timeout(egenv.TTL()),
 	)
 }
 

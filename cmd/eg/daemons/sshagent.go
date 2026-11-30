@@ -20,6 +20,14 @@ func SSHAgent(gctx *cmdopts.Global, socketpath string) error {
 		return errorsx.Wrap(err, "ssh agent listen failed")
 	}
 
+	// closing the listener removes the socket, otherwise it outlives the daemon and the next one can't listen on it.
+	gctx.Cleanup.Add(1)
+	go func() {
+		defer gctx.Cleanup.Done()
+		<-gctx.Context.Done()
+		errorsx.Log(errorsx.Wrap(s.Close(), "ssh agent close failed"))
+	}()
+
 	go func() {
 		defer s.Close()
 		for {

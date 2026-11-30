@@ -103,11 +103,12 @@ func run(ctx context.Context, _ eg.Op) error {
 	// the unit loads the daemon's environment from the file and has its own environment otherwise, so an
 	// EG_SSH_KEY_SEED exported by the launching shell can't take precedence over the derived EG_ENTROPY_SEED the daemon
 	// must use. the environment file declares the workload (EG_COMPUTE_PODMAN_WORKLOAD) so the daemon's podman runs with eg's
-	// workload configuration. a system unit has no HOME, the daemon derives its cache and keys from it.
+	// workload configuration. a system unit has no HOME, the daemon derives its cache and keys from it. the ssh agent
+	// socket goes in the unit's runtime directory, which systemd removes when the unit stops.
 	return shell.Run(
 		ctx,
 		shell.Newf(
-			"systemd-run --unit=eg-compute-daemon --wait --pipe --setenv=HOME=/root --property=EnvironmentFile=${COMPUTE_ENV} bash -c 'set -o pipefail; %s --hotswap daemon |& tee >(systemd-cat -t eg-compute-daemon)'", egbin,
+			"systemd-run --unit=eg-compute-daemon --wait --pipe --setenv=HOME=/root --property=RuntimeDirectory=eg-compute-daemon --property=EnvironmentFile=${COMPUTE_ENV} bash -c 'set -o pipefail; %s --hotswap daemon --sshagentpath=/run/eg-compute-daemon/ssh.agent.socket |& tee >(systemd-cat -t eg-compute-daemon)'", egbin,
 		).Environ("COMPUTE_ENV", envfile).Privileged().Timeout(egenv.TTL()),
 	)
 }

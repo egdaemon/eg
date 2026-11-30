@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egdaemon/eg"
+	"github.com/egdaemon/eg/internal/langx"
 	"github.com/egdaemon/eg/workspaces"
 	"github.com/stretchr/testify/require"
 )
@@ -34,5 +35,9 @@ func TestPodmanWorkload(t *testing.T) {
 		require.True(t, PodmanWorkload())
 		require.Equal(t, []string{"--network", "host"}, PodmanWorkloadBuildOptions())
 		require.Contains(t, agentenv(), declared)
+	})
+
+	t.Run("a machine declares its module a workload", func(t *testing.T) {
+		require.Equal(t, []string{eg.EnvComputePodmanWorkload + "=true"}, langx.Clone(machineconfig{}, MachineOptionPodmanWorkload()).environ)
 	})
 }

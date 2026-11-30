@@ -29,7 +29,10 @@ message Enqueued {
   string logs_token = 21 [ json_name = "logs_token" ];
   // the module (folder name within the module directory) the workload runs, blank for the default workload.
   string workload = 22 [ json_name = "workload" ];
-  reserved 23 to 999;
+  // when the workload finished compiling, infinity until then. the record is
+  // created when the workload is enqueued, a runner is only handed it once compiled.
+  string compiled_at = 23 [ json_name = "compiled_at" ];
+  reserved 24 to 999;
   repeated string labels = 1000 [ json_name = "labels" ];
   // secret manager uris (gcpsm://, awssm://) resolved by the runner into the
   // workload's environment. references only, never secret values.

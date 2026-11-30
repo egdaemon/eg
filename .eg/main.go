@@ -15,6 +15,9 @@ import (
 	"github.com/egdaemon/eg/runtime/x/wasi/eggolang"
 )
 
+// build tags that avoid cgo dependencies (gpgme, btrfs headers) pulled in by go.podman.io.
+var cgotags = []string{"containers_image_openpgp", "exclude_graphdriver_btrfs"}
+
 func main() {
 	log.SetFlags(log.Lshortfile | log.LUTC | log.Ltime)
 	ctx, done := context.WithTimeout(context.Background(), egenv.TTL())
@@ -27,8 +30,8 @@ func main() {
 			eg.Build(eg.DefaultModule()),
 		),
 		egbug.Log("test suite initiated"),
-		eggolang.New().Timeout(10*time.Minute).AutoInstall(),
-		eggolang.New().Timeout(egenv.TTL()).Parallelism(4).Environ("EG_TEST_WASIP1").AutoTest(),
+		eggolang.New().Tags(cgotags...).Timeout(10*time.Minute).AutoInstall(),
+		eggolang.New().Tags(cgotags...).Timeout(egenv.TTL()).Parallelism(4).Environ("EG_TEST_WASIP1").AutoTest(),
 		egbug.Log("recording coverage initiated"),
 		egcoverage.Report(eggolang.Coverage().MarkGeneratedExt(".gen.go", ".pb.go", ".autogen_test.go")...),
 		// copies the binary built by AutoInstall into the workspace directory

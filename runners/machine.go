@@ -114,7 +114,7 @@ func MachineOptionNoop(*machineconfig) {}
 func NewMachine(ctx context.Context, c *http.Client, ws workspaces.Context, uri string, console io.Writer, options ...MachineOption) (_ *Machine, err error) {
 	var (
 		t        = &Machine{ws: ws}
-		config   = langx.Clone(machineconfig{}, options...)
+		config   = langx.Clone(machineconfig{}, append([]MachineOption{MachineOptionPodmanWorkload()}, options...)...)
 		cache    = userx.DefaultCacheDirectory("egvm")
 		upperdir string
 		copied   string

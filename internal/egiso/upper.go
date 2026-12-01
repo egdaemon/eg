@@ -56,7 +56,10 @@ type lowers struct {
 }
 
 func (t *lowers) has(name string) bool {
-	n := t
+	var (
+		n = t
+	)
+
 	for c := range strings.SplitSeq(name, "/") {
 		if n = n.within[c]; n == nil {
 			return false
@@ -66,13 +69,16 @@ func (t *lowers) has(name string) bool {
 }
 
 func (t *lowers) add(name string) {
-	n := t
+	var (
+		n    = t
+		next *lowers
+	)
+
 	for c := range strings.SplitSeq(name, "/") {
 		if n.within == nil {
 			n.within = map[string]*lowers{}
 		}
-		next := n.within[c]
-		if next == nil {
+		if next = n.within[c]; next == nil {
 			next = &lowers{}
 			n.within[c] = next
 		}

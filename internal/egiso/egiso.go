@@ -37,12 +37,11 @@ const maxsymlinks = 40
 
 // Archive is an egiso opened for reading.
 type Archive struct {
-	sr     *io.SectionReader
-	r      *estargz.Reader
-	v      estargz.TOCEntryVerifier
-	closer io.Closer
-	named  func() (names, error)
-	// the decompressors the archive's files share, chunk to chunk.
+	sr            *io.SectionReader
+	r             *estargz.Reader
+	v             estargz.TOCEntryVerifier
+	closer        io.Closer
+	named         func() (names, error)
 	decompressors sync.Pool
 }
 
@@ -56,7 +55,10 @@ type decompressor struct {
 // newdecompressor's zstd decoder decodes in the calling goroutine, and skips the frame's checksum, as the
 // chunk's digest checks what it decodes.
 func newdecompressor() any {
-	zs, _ := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.IgnoreChecksum(true))
+	var (
+		zs, _ = zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.IgnoreChecksum(true))
+	)
+
 	return &decompressor{br: bufio.NewReaderSize(nil, 64<<10), gz: new(gzip.Reader), zs: zs}
 }
 
@@ -174,7 +176,10 @@ func newzstdchunks(chunksize int) *zstdchunks {
 		Compressor:   &zstdchunked.Compressor{CompressionLevel: zstd.SpeedDefault},
 		Decompressor: new(zstdchunked.Decompressor),
 		encoders: sync.Pool{New: func() any {
-			zs, _ := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault), zstd.WithLowerEncoderMem(true), zstd.WithWindowSize(chunksize))
+			var (
+				zs, _ = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault), zstd.WithLowerEncoderMem(true), zstd.WithWindowSize(chunksize))
+			)
+
 			return zs
 		}},
 	}
@@ -182,7 +187,10 @@ func newzstdchunks(chunksize int) *zstdchunks {
 
 // Writer compresses the frame estargz writes next to w.
 func (t *zstdchunks) Writer(w io.Writer) (estargz.WriteFlushCloser, error) {
-	zs := t.encoders.Get().(*zstd.Encoder)
+	var (
+		zs = t.encoders.Get().(*zstd.Encoder)
+	)
+
 	zs.Reset(w)
 	return zstdframe{Encoder: zs, encoders: &t.encoders}, nil
 }
@@ -458,6 +466,7 @@ func (t *file) load(off int64) (err error) {
 		v     digest.Verifier
 		chunk []byte
 		zr    io.Reader
+		d     *decompressor
 	)
 
 	ce, ok := t.archive.r.ChunkEntryForOffset(t.e.Name, off)
@@ -476,7 +485,7 @@ func (t *file) load(off int64) (err error) {
 	}
 	chunk = chunk[:ce.ChunkSize]
 
-	d := t.archive.decompressors.Get().(*decompressor)
+	d = t.archive.decompressors.Get().(*decompressor)
 	defer t.archive.decompressors.Put(d)
 	if zr, err = d.reader(io.NewSectionReader(t.archive.sr, ce.Offset, ce.NextOffset()-ce.Offset)); err != nil {
 		return err

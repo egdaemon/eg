@@ -19,6 +19,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/gologshim"
 
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 
@@ -30,6 +31,23 @@ import (
 	dsync "github.com/ipfs/go-datastore/sync"
 )
 
+// go-libp2p logs through slog (gologshim), route it through go-log so its subsystems are
+// controlled by the same levels as the rest of libp2p, see SetAllLoggers in P2PProxyGated.
+// it must happen before the first log line, the handler is resolved on first use.
+func init() {
+	gologshim.SetDefaultHandler(logging.SlogHandler())
+}
+
+// webrtcDebug logs the webrtc transports at debug level: the libp2p transport, the udp mux that demultiplexes
+// webrtc-direct by ice ufrag, and pion (ice, stun, dtls, sctp). pion reports every failure at debug.
+func webrtcDebug() {
+	for _, subsystem := range []string{"webrtc-transport", "webrtc-transport-pion", "webrtc-udpmux"} {
+		if err := logging.SetLogLevel(subsystem, "debug"); err != nil {
+			log.Println("unable to enable webrtc debug logging", subsystem, err)
+		}
+	}
+}
+
 // P2PProxy creates the p2p host that proxies incoming streams to the local http listener.
 func P2PProxy(ctx context.Context, seed []byte, httpl net.Listener) (zero host.Host, err error) {
 	return P2PProxyGated(ctx, seed, httpl, nil)
@@ -39,6 +57,9 @@ func P2PProxy(ctx context.Context, seed []byte, httpl net.Listener) (zero host.H
 // a nil gate allows every stream.
 func P2PProxyGated(ctx context.Context, seed []byte, httpl net.Listener, gate Gate) (zero host.Host, err error) {
 	logging.SetAllLoggers(logging.LevelError)
+	if envx.Boolean(false, eg.EnvP2PWebRTCDebug) {
+		webrtcDebug()
+	}
 	priv, _, err := crypto.GenerateEd25519Key(cryptox.NewChaCha8(seed))
 	if err != nil {
 		return zero, errorsx.Wrap(err, "unable to generate p2p credentials")

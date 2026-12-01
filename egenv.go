@@ -70,6 +70,7 @@ const (
 const (
 	EnvP2PProxyDisabled = "EG_P2P_PROXY_DISABLED"
 	EnvP2PWebRTCDirect  = "EG_P2P_WEBRTC_DIRECT" // udp port to listen on for webrtc-direct so browsers can connect without a relay. development only, defaults to 0 (disabled).
+	EnvP2PWebRTCDebug   = "EG_P2P_WEBRTC_DEBUG"  // log the webrtc transports (ice, stun, dtls) at debug level. boolean, see strconv.ParseBool for valid values.
 )
 
 // Logging settings

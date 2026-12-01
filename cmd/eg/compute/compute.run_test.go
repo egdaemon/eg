@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egdaemon/eg"
 	"github.com/egdaemon/eg/cmd/cmdopts"
 	"github.com/egdaemon/eg/schedules"
 	"github.com/go-git/go-git/v6"
@@ -82,6 +83,9 @@ func TestRunEnqueue(t *testing.T) {
 		h, err := wt.Commit("msg", &git.CommitOptions{AllowEmptyCommits: true, Author: sig, Committer: sig})
 		require.NoError(t, err)
 		t.Chdir(dir)
+		// the environment pins the commit when running inside a workload or github actions, the test needs HEAD.
+		t.Setenv("GITHUB_SHA", "")
+		t.Setenv(eg.EnvGitHeadCommit, "")
 
 		require.NoError(t, run{Name: "w"}.enqueue(t.Context(), srv.Client()))
 		require.Contains(t, enqueued, `"vcs_commit":"`+h.String()+`"`)

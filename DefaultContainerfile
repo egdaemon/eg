@@ -9,13 +9,21 @@ RUN echo "cache buster ${EG_COMMIT}"
 # put apt in non-interactive mode
 ENV DEBIAN_FRONTEND=noninteractive
 
+# ubuntu's mirrors are intermittently unreachable, retry every apt-get in this build instead of failing it.
+RUN printf 'Acquire::Retries "8";\nAcquire::http::Timeout "8";\nAcquire::https::Timeout "8";\n' > /etc/apt/apt.conf.d/80-eg-retries
+
+# ubuntu's own servers are frequently unreachable, uncomment to use the mit mirror (it carries the security pocket as well).
+# it only mirrors amd64, other architectures live in ubuntu-ports and keep the default sources.
+# disabled by default: it is plain http and a single third-party mirror, not something to ship to everyone.
+# RUN if [ "$(dpkg --print-architecture)" = "amd64" ]; then sed -i -E 's#https?://(archive|security)\.ubuntu\.com/ubuntu/?#http://mirrors.mit.edu/ubuntu/#g' /etc/apt/sources.list.d/ubuntu.sources; fi
+
 # general utilities
 RUN apt-get update && apt-get install -y software-properties-common build-essential ca-certificates curl sudo gnupg2 lsb-release iproute2 git apt-file uidmap dbus-user-session fuse-overlayfs rsync vim genisoimage pciutils acl nftables iptables waypipe openssh-server
 RUN add-apt-repository -n ppa:longsleep/golang-backports
 RUN add-apt-repository -n ppa:egdaemon/eg
 
 RUN echo "cache buster 059a9a06-1686-4f49-9a7f-a30535886d57"
-RUN apt-get -o Acquire::Retries=8 -o Acquire::http::Timeout=8 -o Acquire::https::Timeout=8 update && apt-get -o Acquire::Retries=8 -o Acquire::http::Timeout=8 -o Acquire::https::Timeout=8 install -y --no-install-recommends ssh netavark golang-1.27 egworkload tree
+RUN apt-get update && apt-get install -y --no-install-recommends ssh netavark golang-1.27 egworkload tree
 
 # properly link golang into the path.
 RUN ln -s /usr/lib/go-1.27/bin/go /usr/local/bin/go

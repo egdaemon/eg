@@ -97,19 +97,28 @@ func run(ctx context.Context, _ eg.Op) error {
 		return err
 	}
 
-	// the daemon builds and runs containers nested inside this one, so it runs as a system unit: its podman is then
-	// root of the workload's user namespace, whose /proc masks aren't locked, so nested containers mount a /proc of
-	// their own. egd's rootless podman would create a user namespace of its own, where they are, see podmanx.Workload.
-	// the unit loads the daemon's environment from the file and has its own environment otherwise, so an
-	// EG_SSH_KEY_SEED exported by the launching shell can't take precedence over the derived EG_ENTROPY_SEED the daemon
-	// must use. the environment file declares the workload (EG_COMPUTE_PODMAN_WORKLOAD) so the daemon's podman runs with eg's
-	// workload configuration. a system unit has no HOME, the daemon derives its cache and keys from it. the ssh agent
-	// socket goes in the unit's runtime directory, which systemd removes when the unit stops.
-	return shell.Run(
+	// the daemon runs as a system unit, see eg-compute-daemon.service, so it can be restarted with
+	// `systemctl restart eg-compute-daemon` (or by running this workload again, which reinstalls the unit and restarts it).
+	// the unit is generated from the template (sed, envsubst isn't in the image) since the binary and environment file live in the workload directory.
+	unit := "/etc/systemd/system/eg-compute-daemon.service"
+	err = shell.Run(
 		ctx,
 		shell.Newf(
-			"systemd-run --unit=eg-compute-daemon --wait --pipe --setenv=HOME=/root --property=RuntimeDirectory=eg-compute-daemon --property=EnvironmentFile=${COMPUTE_ENV} bash -c 'set -o pipefail; %s --hotswap daemon --sshagentpath=/run/eg-compute-daemon/ssh.agent.socket |& tee >(systemd-cat -t eg-compute-daemon)'", egbin,
-		).Environ("COMPUTE_ENV", envfile).Privileged().Timeout(egenv.TTL()),
+			`sed -e "s|\${EG_BIN}|${EG_BIN}|g" -e "s|\${COMPUTE_ENV}|${COMPUTE_ENV}|g" %s > %s`,
+			egenv.WorkingDirectory(".eg", "dev", "compute", "eg-compute-daemon.service"), unit,
+		).Environ("EG_BIN", egbin).Environ("COMPUTE_ENV", envfile).Privileged(),
+		shell.New("systemctl daemon-reload").Privileged(),
+		shell.New("systemctl restart eg-compute-daemon.service").Privileged(),
+		shell.New("systemctl --no-pager status eg-compute-daemon.service").Privileged().Lenient(true),
+	)
+	if err != nil {
+		return err
+	}
+
+	// keep the workload alive while the daemon runs by following its logs, the unit lives and dies with the workload.
+	return shell.Run(
+		ctx,
+		shell.New("journalctl --no-pager --follow --lines=50 --unit=eg-compute-daemon.service").Privileged().Timeout(egenv.TTL()),
 	)
 }
 

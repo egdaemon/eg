@@ -1,0 +1,19 @@
+# installed as a system unit by main.go, ${EG_BIN} and ${COMPUTE_ENV} are substituted when it is installed.
+# restart the daemon with: systemctl restart eg-compute-daemon
+# the daemon builds and runs containers nested inside the workload, so it is a system unit: its podman is then
+# root of the workload's user namespace, whose /proc masks aren't locked, so nested containers mount a /proc of
+# their own. egd's rootless podman would create a user namespace of its own, where they are, see podmanx.Workload.
+[Unit]
+Description=eg compute daemon (development)
+
+[Service]
+# a system unit has no HOME, the daemon derives its cache and keys from it.
+Environment=HOME=/root
+# the unit has its own environment, so an EG_SSH_KEY_SEED exported by the launching shell can't take precedence over
+# the derived EG_ENTROPY_SEED the daemon must use. the file declares the workload (EG_COMPUTE_PODMAN_WORKLOAD) so the
+# daemon's podman runs with eg's workload configuration.
+EnvironmentFile=${COMPUTE_ENV}
+# systemd removes the runtime directory, and the ssh agent socket within it, when the unit stops.
+RuntimeDirectory=eg-compute-daemon
+Restart=on-failure
+ExecStart=${EG_BIN} --hotswap daemon --sshagentpath=%t/eg-compute-daemon/ssh.agent.socket

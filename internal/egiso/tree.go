@@ -224,7 +224,7 @@ func relative(at string, name string) (string, bool) {
 		return name, true
 	case name == at:
 		return ".", true
-	case strings.HasPrefix(name, at+"/"):
+	case len(name) > len(at) && name[len(at)] == '/' && strings.HasPrefix(name, at):
 		return name[len(at)+1:], true
 	default:
 		return "", false

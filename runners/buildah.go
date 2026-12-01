@@ -2,6 +2,7 @@ package runners
 
 import (
 	"archive/tar"
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -214,6 +215,8 @@ func withenviron(ctx context.Context, layer string, environ []string, dst io.Wri
 	var (
 		src     *os.File
 		entries iterx.Seq[*tar.Header]
+		// copies each entry through one buffer, where io.Copy allocates one for every entry.
+		br = bufio.NewReaderSize(nil, 32<<10)
 	)
 
 	if src, err = os.Open(layer); err != nil {
@@ -230,7 +233,8 @@ func withenviron(ctx context.Context, layer string, environ []string, dst io.Wri
 			continue
 		}
 
-		if err = tarx.WriteFileToArchive(w, hdr, r); err != nil {
+		br.Reset(r)
+		if err = tarx.WriteFileToArchive(w, hdr, br); err != nil {
 			return errorsx.Wrap(err, "unable to copy the image's layer")
 		}
 	}

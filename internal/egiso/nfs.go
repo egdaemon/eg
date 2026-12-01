@@ -289,6 +289,9 @@ func (t nfsfs) lstat(name string) (fs.FileInfo, error) {
 
 // clean turns a path go-nfs joined, "" for the root, into a name of the upper.
 func clean(name string) string {
+	if fs.ValidPath(name) {
+		return name
+	}
 	if cleaned := path.Clean("/" + name); cleaned != "/" {
 		return cleaned[1:]
 	}

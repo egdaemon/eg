@@ -364,8 +364,9 @@ func (t *Upper) Remove(name string) error {
 // a Bind mount fails with EXDEV.
 func (t *Upper) Rename(oldname string, newname string) error {
 	var (
-		dst fs.FileInfo
-		dup bool
+		dst   fs.FileInfo
+		dup   bool
+		moved = map[string]attrs{}
 	)
 
 	mo, ro, bo := t.bound(oldname)
@@ -428,12 +429,13 @@ func (t *Upper) Rename(oldname string, newname string) error {
 		return err
 	}
 
-	for name, a := range maps.Clone(t.attrs) {
+	for name, a := range t.attrs {
 		if rel, ok := relative(oldname, name); ok {
 			delete(t.attrs, name)
-			t.attrs[path.Join(newname, rel)] = a
+			moved[path.Join(newname, rel)] = a
 		}
 	}
+	maps.Copy(t.attrs, moved)
 
 	// the tree's directory at newname was replaced, so none of its entries show through.
 	if _, err = t.tree.Lstat(newname); err == nil && st.IsDir() {

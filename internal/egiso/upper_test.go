@@ -271,6 +271,22 @@ func TestUpper(t *testing.T) {
 		require.ErrorIs(t, err, fs.ErrNotExist)
 	})
 
+	t.Run("keeps the owner of a sibling whose name starts with the renamed directory's", func(t *testing.T) {
+		u, _ := upper(t)
+		require.NoError(t, u.Mkdir("srv", 0755, "alice", egiso.Default))
+		write(t, u, "srv/data", os.O_WRONLY|os.O_CREATE, "data")
+		require.NoError(t, u.Mkdir("srvx", 0755, "bob", egiso.Default))
+		require.NoError(t, u.Rename("srv", "opt"))
+
+		user, _, err := u.Owner("opt")
+		require.NoError(t, err)
+		require.Equal(t, "alice", user)
+
+		user, _, err = u.Owner("srvx")
+		require.NoError(t, err)
+		require.Equal(t, "bob", user)
+	})
+
 	t.Run("renames a directory of the tree with everything in it", func(t *testing.T) {
 		u, _ := upper(t)
 		require.NoError(t, u.Remove("home/egd/notes"))

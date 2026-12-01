@@ -315,7 +315,9 @@ func (t *Archive) entries(dir *estargz.TOCEntry) (entries []fs.DirEntry) {
 // absolute target resolves from the archive's root, and `..` stops at the root.
 func (t *Archive) resolve(op string, name string, follow bool) (*estargz.TOCEntry, error) {
 	var (
-		dir   []string
+		// the directories resolved so far, "" at the archive's root.
+		dir   string
+		next  string
 		todo  []string
 		hops  int
 		e     *estargz.TOCEntry
@@ -337,11 +339,16 @@ func (t *Archive) resolve(op string, name string, follow bool) (*estargz.TOCEntr
 		case "", ".":
 			continue
 		case "..":
-			dir = dir[:max(len(dir)-1, 0)]
+			if dir = path.Dir(dir); dir == "." {
+				dir = ""
+			}
 			continue
 		}
 
-		if e, found = t.r.Lookup(path.Join(append(dir, component)...)); !found || landmark(e.Name) {
+		if next = component; dir != "" {
+			next = dir + "/" + component
+		}
+		if e, found = t.r.Lookup(next); !found || landmark(e.Name) {
 			return nil, &fs.PathError{Op: op, Path: name, Err: fs.ErrNotExist}
 		}
 
@@ -350,7 +357,7 @@ func (t *Archive) resolve(op string, name string, follow bool) (*estargz.TOCEntr
 				return nil, &fs.PathError{Op: op, Path: name, Err: syscall.ELOOP}
 			}
 			if path.IsAbs(e.LinkName) {
-				dir = nil
+				dir = ""
 			}
 			todo = append(strings.Split(e.LinkName, "/"), todo...)
 			continue
@@ -360,10 +367,10 @@ func (t *Archive) resolve(op string, name string, follow bool) (*estargz.TOCEntr
 			return nil, &fs.PathError{Op: op, Path: name, Err: syscall.ENOTDIR}
 		}
 
-		dir = append(dir, component)
+		dir = next
 	}
 
-	e, _ = t.r.Lookup(path.Join(dir...))
+	e, _ = t.r.Lookup(dir)
 	return e, nil
 }
 

@@ -73,7 +73,13 @@ func autodownload(ctx context.Context, authedclient *http.Client, m *ResourceMan
 
 		c := m.Snapshot()
 		wants := NewRuntimeResourcesFromDequeued(workload.Enqueued)
-		if DetermineLoad(m.Limit, c.Reserve(wants)) > targetload {
+		if projected := DetermineLoad(m.Limit, c.Reserve(wants)); projected > targetload {
+			log.Printf(
+				"skipping workload %s: projected load %.2f exceeds target %.2f wants(cores=%d memory=%d vram=%d) limit(cores=%d memory=%d vram=%d)\n",
+				workload.Enqueued.Id, projected, targetload,
+				wants.Cores, wants.Memory, wants.Vram,
+				m.Limit.Cores, m.Limit.Memory, m.Limit.Vram,
+			)
 			continue
 		}
 

@@ -4,9 +4,10 @@ go 1.27.2
 
 require (
 	cloud.google.com/go/secretmanager v1.22.0
-	github.com/egdaemon/eg v0.0.0-20261116151058-f53594029bd0
+	github.com/egdaemon/eg v0.0.0-20261201202834-8397e3166d1e
 	github.com/egdaemon/wasinet/wasinet v0.0.0-20261125170832-89188e153bcf
 	github.com/jackc/pgx/v5 v5.13.0
+	golang.org/x/time v0.16.0
 	google.golang.org/api v0.307.0
 	google.golang.org/grpc v1.84.0
 )
@@ -20,16 +21,13 @@ require (
 	github.com/Masterminds/squirrel v1.5.4 // indirect
 	github.com/Microsoft/go-winio v0.6.3 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
-	github.com/apache/arrow-go/v18 v18.8.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudflare/circl v1.6.4 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
-	github.com/duckdb/duckdb-go/v2 v2.10505.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/egdaemon/duckproxy v0.0.0-20261120193429-c2b61b872b69 // indirect
 	github.com/egdaemon/sh/v3 v3.14.1-0.20261103040545-e33e887fd27a // indirect
 	github.com/egdaemon/sh/x v0.0.0-20261105220106-700f29e4a1a9 // indirect
-	github.com/egdaemon/wasinet/wazeronet v0.0.0-20261125170832-89188e153bcf // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
 	github.com/envoyproxy/go-control-plane/envoy v1.39.0 // indirect
 	github.com/felixge/fgprof v0.9.5 // indirect
@@ -94,7 +92,6 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.47.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
-	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect
 	google.golang.org/genproto v0.0.0-20260911204522-f61a6ca850bd // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261005182115-fad411399dd8 // indirect

@@ -577,7 +577,7 @@ github.com/egdaemon/duckproxy/usqlx/rline
 github.com/egdaemon/duckproxy/usqlx/stmt
 github.com/egdaemon/duckproxy/usqlx/styles
 github.com/egdaemon/duckproxy/usqlx/text
-# github.com/egdaemon/eg v0.0.0-20261116151058-f53594029bd0
+# github.com/egdaemon/eg v0.0.0-20261201202834-8397e3166d1e
 ## explicit; go 1.27.2
 # github.com/egdaemon/gdx v0.0.0-20261115232526-a70109276a78
 ## explicit; go 1.25.8

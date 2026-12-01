@@ -100,6 +100,13 @@ func Commitish(dir, treeish string) (_ string, err error) {
 	return hash.String(), nil
 }
 
+// AutoCommit the commit local workloads run against: the one the environment pins, github actions' GITHUB_SHA or
+// the run eg is nested in, otherwise HEAD of the repository containing the working directory. blank when it
+// can't be resolved.
+func AutoCommit() string {
+	return errorsx.Zero(Commitish(DetectRoot(), envx.String(plumbing.HEAD.String(), "GITHUB_SHA", eg.EnvGitHeadCommit)))
+}
+
 // Worktree creates a linked worktree at dir, checked out to a detached HEAD
 // of repo. gives callers an isolated, real directory backed by repo's own
 // object store -- reflecting only committed state, no network clone, and

@@ -11,6 +11,9 @@ import (
 
 	"github.com/egdaemon/eg/cmd/cmdopts"
 	"github.com/egdaemon/eg/schedules"
+	"github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/config"
+	"github.com/go-git/go-git/v6/plumbing/object"
 	"github.com/stretchr/testify/require"
 )
 
@@ -45,6 +48,43 @@ func TestRunEnqueue(t *testing.T) {
 		require.Contains(t, enqueued, `"entrypoint":"release/eg/debian"`)
 		require.Contains(t, enqueued, `"ttl":"3600000"`)
 		require.Contains(t, enqueued, `"cores":"4"`)
+	})
+
+	t.Run("enqueues against the local commit of the workspace repository", func(t *testing.T) {
+		var enqueued string
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				_, _ = w.Write([]byte(`{"next":{},"items":[{"id":"s1","entrypoint":"w","vcs_uri":"git@example.com:r.git"}]}`))
+				return
+			}
+
+			body, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			enqueued = string(body)
+			_, _ = w.Write([]byte(`{"enqueued":{"id":"w1"}}`))
+		}))
+		defer srv.Close()
+
+		tr := srv.Client().Transport.(*http.Transport)
+		tr.TLSClientConfig.InsecureSkipVerify = true
+		tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+		}
+
+		dir := t.TempDir()
+		repo, err := git.PlainInit(dir, false)
+		require.NoError(t, err)
+		_, err = repo.CreateRemote(&config.RemoteConfig{Name: "origin", URLs: []string{"https://example.com/r.git"}})
+		require.NoError(t, err)
+		wt, err := repo.Worktree()
+		require.NoError(t, err)
+		sig := &object.Signature{Name: "Jane", Email: "jane@example.com", When: time.Now()}
+		h, err := wt.Commit("msg", &git.CommitOptions{AllowEmptyCommits: true, Author: sig, Committer: sig})
+		require.NoError(t, err)
+		t.Chdir(dir)
+
+		require.NoError(t, run{Name: "w"}.enqueue(t.Context(), srv.Client()))
+		require.Contains(t, enqueued, `"vcs_commit":"`+h.String()+`"`)
 	})
 
 	t.Run("an ambiguous workload enqueues nothing and lists the candidates", func(t *testing.T) {

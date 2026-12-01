@@ -17,10 +17,12 @@ import (
 	"github.com/egdaemon/eg/computeapi"
 	"github.com/egdaemon/eg/identity"
 	"github.com/egdaemon/eg/internal/errorsx"
+	"github.com/egdaemon/eg/internal/gitx"
 	"github.com/egdaemon/eg/internal/httpx"
 	"github.com/egdaemon/eg/internal/sshx"
 	"github.com/egdaemon/eg/internal/stringsx"
 	"github.com/egdaemon/eg/schedules"
+	"github.com/go-git/go-git/v6/plumbing"
 )
 
 // run enqueues one of the repository's scheduled workloads immediately, the way the scheduler would at its next
@@ -64,7 +66,10 @@ func (t run) enqueue(ctx context.Context, c *http.Client) (err error) {
 		return err
 	}
 
-	recorded, err := computeapi.NewPushClient(c).Enqueue(ctx, computeapi.EnqueueFromSchedule(sched))
+	// schedules don't record a commit, run against the local one, otherwise the default branch.
+	enq := computeapi.EnqueueFromSchedule(sched, computeapi.OptionVCSCommit(gitx.AutoCommit(), plumbing.Main.Short()))
+
+	recorded, err := computeapi.NewPushClient(c).Enqueue(ctx, enq)
 	if err != nil {
 		return errorsx.Wrap(err, "unable to enqueue the workload")
 	}

@@ -46,4 +46,9 @@ func TestEnqueueFromSchedule(t *testing.T) {
 		require.Equal(t, "arm64", enq.GetArch())
 		require.Equal(t, "darwin", enq.GetOs())
 	})
+
+	t.Run("vcs commit option uses the first non blank commit", func(t *testing.T) {
+		enq := EnqueueFromSchedule(&schedules.Schedule{}, OptionVCSCommit("", "0123456789abcdef0123456789abcdef01234567", "main"))
+		require.Equal(t, "0123456789abcdef0123456789abcdef01234567", enq.GetVcsCommit())
+	})
 }

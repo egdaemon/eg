@@ -42,10 +42,9 @@ type Archive struct {
 	v      estargz.TOCEntryVerifier
 	closer io.Closer
 	named  func() (names, error)
+	// the decompressors the archive's files share, chunk to chunk.
+	decompressors sync.Pool
 }
-
-// the magic number a zstd frame starts with.
-var zstdmagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
 
 // decompressor decompresses one chunk's member, a gzip member or a zstd frame, reused from chunk to chunk.
 type decompressor struct {
@@ -54,17 +53,18 @@ type decompressor struct {
 	zs *zstd.Decoder
 }
 
-// the zstd decoder decodes in the calling goroutine, and skips the frame's checksum, as the chunk's digest
-// checks what it decodes.
-var decompressors = sync.Pool{New: func() any {
+// newdecompressor's zstd decoder decodes in the calling goroutine, and skips the frame's checksum, as the
+// chunk's digest checks what it decodes.
+func newdecompressor() any {
 	zs, _ := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.IgnoreChecksum(true))
 	return &decompressor{br: bufio.NewReaderSize(nil, 64<<10), gz: new(gzip.Reader), zs: zs}
-}}
+}
 
 // reader decompresses the member r holds, a zstd frame or a gzip member by its magic number.
 func (t *decompressor) reader(r io.Reader) (_ io.Reader, err error) {
 	var (
-		magic []byte
+		zstdmagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+		magic     []byte
 	)
 
 	t.br.Reset(r)
@@ -155,45 +155,49 @@ func New(sr *io.SectionReader, toc digest.Digest) (_ *Archive, err error) {
 		return nil, errorsx.Wrap(err, "unable to verify the egiso")
 	}
 
-	a := &Archive{sr: sr, r: r, v: v}
+	a := &Archive{sr: sr, r: r, v: v, decompressors: sync.Pool{New: newdecompressor}}
 	a.named = sync.OnceValues(func() (names, error) { return directory(a) })
 	return a, nil
 }
 
-// the size of the chunks Build writes unless its options say otherwise.
-const chunksize = 512 << 10
-
-// the zstd encoders compress a frame at a time, each frame declaring a window of one chunk, as no frame
-// holds more: a decoder buffers twice the window its frame declares, where zstdchunked's own frames
-// declare 8 MiB.
-var compressors = sync.Pool{New: func() any {
-	zs, _ := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault), zstd.WithLowerEncoderMem(true), zstd.WithWindowSize(chunksize))
-	return zs
-}}
-
-// zstdchunks compresses an egiso's chunks as zstd frames.
+// zstdchunks compresses an egiso's chunks as zstd frames, each declaring a window of one chunk, as no
+// frame holds more: a decoder buffers twice the window its frame declares, where zstdchunked's own
+// frames declare 8 MiB.
 type zstdchunks struct {
 	*zstdchunked.Compressor
 	*zstdchunked.Decompressor
+	encoders sync.Pool
+}
+
+func newzstdchunks(chunksize int) *zstdchunks {
+	return &zstdchunks{
+		Compressor:   &zstdchunked.Compressor{CompressionLevel: zstd.SpeedDefault},
+		Decompressor: new(zstdchunked.Decompressor),
+		encoders: sync.Pool{New: func() any {
+			zs, _ := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault), zstd.WithLowerEncoderMem(true), zstd.WithWindowSize(chunksize))
+			return zs
+		}},
+	}
 }
 
 // Writer compresses the frame estargz writes next to w.
-func (t zstdchunks) Writer(w io.Writer) (estargz.WriteFlushCloser, error) {
-	zs := compressors.Get().(*zstd.Encoder)
+func (t *zstdchunks) Writer(w io.Writer) (estargz.WriteFlushCloser, error) {
+	zs := t.encoders.Get().(*zstd.Encoder)
 	zs.Reset(w)
-	return zstdframe{zs}, nil
+	return zstdframe{Encoder: zs, encoders: &t.encoders}, nil
 }
 
 // zstdframe returns its encoder to the pool once it closes its frame.
 type zstdframe struct {
 	*zstd.Encoder
+	encoders *sync.Pool
 }
 
 func (t zstdframe) Close() error {
 	if err := t.Encoder.Close(); err != nil {
 		return err
 	}
-	compressors.Put(t.Encoder)
+	t.encoders.Put(t.Encoder)
 	return nil
 }
 
@@ -204,9 +208,10 @@ func (t zstdframe) Close() error {
 // last read, and a read decompresses its chunk from the start, so a small chunk keeps both small.
 func Build(tar *io.SectionReader, w io.Writer, options ...estargz.Option) (_ digest.Digest, err error) {
 	var (
-		blob     *estargz.Blob
-		defaults = []estargz.Option{
-			estargz.WithCompression(zstdchunks{&zstdchunked.Compressor{CompressionLevel: zstd.SpeedDefault}, new(zstdchunked.Decompressor)}),
+		blob      *estargz.Blob
+		chunksize = 512 << 10
+		defaults  = []estargz.Option{
+			estargz.WithCompression(newzstdchunks(chunksize)),
 			estargz.WithChunkSize(chunksize),
 		}
 	)
@@ -464,8 +469,8 @@ func (t *file) load(off int64) (err error) {
 	}
 	chunk = chunk[:ce.ChunkSize]
 
-	d := decompressors.Get().(*decompressor)
-	defer decompressors.Put(d)
+	d := t.archive.decompressors.Get().(*decompressor)
+	defer t.archive.decompressors.Put(d)
 	if zr, err = d.reader(io.NewSectionReader(t.archive.sr, ce.Offset, ce.NextOffset()-ce.Offset)); err != nil {
 		return err
 	}

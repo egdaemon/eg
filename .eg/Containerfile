@@ -44,4 +44,8 @@ RUN echo "cache buster 2d0a6c1e-6b0f-4f4e-9d27-0f5c8d1b7a43"
 RUN apt-get update && apt-get -y upgrade
 RUN systemctl enable ssh.service
 
+# the build caches are in /tmp, which the workload's init gets as a fresh tmpfs that podman copies the image's /tmp into.
+# left in place they can exceed that tmpfs on small machines and the container fails to start (crun: write: No space left on device).
+RUN rm -rf /tmp/gomod /tmp/gocache
+
 CMD /usr/sbin/init

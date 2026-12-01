@@ -249,7 +249,9 @@ func (t *fusenode) Open(ctx context.Context, flags uint32) (gofs.FileHandle, uin
 	if info, err = t.fsys.Lstat(name); err != nil {
 		return nil, 0, errnoofuse(err)
 	}
-	if h.f, err = t.fsys.OpenFile(name, int(flags)&(os.O_RDONLY|os.O_WRONLY|os.O_RDWR|os.O_APPEND|os.O_TRUNC), 0); err != nil {
+	// the kernel resolves the symlinks of a path, asking for each of its components, so the name of a node
+	// is resolved already.
+	if h.f, err = t.fsys.open(name, name, int(flags)&(os.O_RDONLY|os.O_WRONLY|os.O_RDWR|os.O_APPEND|os.O_TRUNC), 0); err != nil {
 		return nil, 0, errnoofuse(err)
 	}
 	t.attr(ctx, name, info, &h.attr)

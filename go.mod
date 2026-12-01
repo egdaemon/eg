@@ -48,6 +48,7 @@ require (
 	github.com/james-lawrence/genieql v0.0.0-20260917171911-8038e3e1d315
 	github.com/jaypipes/ghw v0.24.0
 	github.com/justinas/alice v1.2.0
+	github.com/klauspost/compress v1.20.1
 	github.com/libp2p/go-libp2p v0.50.0
 	github.com/libp2p/go-libp2p-kad-dht v0.43.0
 	github.com/libp2p/zeroconf/v2 v2.2.0
@@ -217,7 +218,6 @@ require (
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/kenshaw/rasterm v0.1.17 // indirect
 	github.com/kevinburke/ssh_config v1.6.0 // indirect
-	github.com/klauspost/compress v1.20.1 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.0 // indirect
 	github.com/klauspost/pgzip v1.2.6 // indirect
 	github.com/koron/go-ssdp v0.9.1 // indirect

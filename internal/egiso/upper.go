@@ -36,15 +36,66 @@ type attrs struct {
 // method follows a final symlink: FUSE asks for each component of a path, and the kernel resolves
 // the symlinks.
 type Upper struct {
-	tree  Tree
-	dir   hostdir
-	m     sync.Mutex
-	attrs map[string]attrs
+	tree   Tree
+	dir    hostdir
+	m      sync.Mutex
+	attrs  map[string]attrs
+	lowers *lowers
 }
 
 // NewUpper layers the empty directory dir over tree.
 func NewUpper(tree Tree, dir *os.Root) *Upper {
-	return &Upper{tree: tree, dir: newhostdir(dir), attrs: map[string]attrs{}}
+	return &Upper{tree: tree, dir: newhostdir(dir), attrs: map[string]attrs{}, lowers: &lowers{}}
+}
+
+// lowers holds, by their components, the names the upper neither holds nor hides, which the tree
+// alone describes, so looking one up again asks the host nothing.
+type lowers struct {
+	known  bool
+	within map[string]*lowers
+}
+
+func (t *lowers) has(name string) bool {
+	n := t
+	for c := range strings.SplitSeq(name, "/") {
+		if n = n.within[c]; n == nil {
+			return false
+		}
+	}
+	return n.known
+}
+
+func (t *lowers) add(name string) {
+	n := t
+	for c := range strings.SplitSeq(name, "/") {
+		if n.within == nil {
+			n.within = map[string]*lowers{}
+		}
+		next := n.within[c]
+		if next == nil {
+			next = &lowers{}
+			n.within[c] = next
+		}
+		n = next
+	}
+	n.known = true
+}
+
+// drop forgets name and everything within it, and its ancestors, which changing name in the upper
+// copies up.
+func (t *lowers) drop(name string) {
+	var (
+		n          = t
+		components = strings.Split(name, "/")
+	)
+
+	for _, c := range components[:len(components)-1] {
+		if n = n.within[c]; n == nil {
+			return
+		}
+		n.known = false
+	}
+	delete(n.within, components[len(components)-1])
 }
 
 // Lstat describes the named file.
@@ -148,6 +199,7 @@ func (t *Upper) Chtimes(name string, atime time.Time, mtime time.Time) error {
 
 	t.m.Lock()
 	defer t.m.Unlock()
+	defer t.lowers.drop(name)
 
 	if _, err := t.copied("chtimes", name); err != nil {
 		return err
@@ -165,6 +217,7 @@ func (t *Upper) prepare(name string, flag int, perm fs.FileMode, user string, gr
 
 	t.m.Lock()
 	defer t.m.Unlock()
+	defer t.lowers.drop(name)
 
 	_, up, err := t.lstat("open", name)
 	switch {
@@ -192,6 +245,7 @@ func (t *Upper) Mkdir(name string, perm fs.FileMode, user string, group string) 
 
 	t.m.Lock()
 	defer t.m.Unlock()
+	defer t.lowers.drop(name)
 
 	if _, _, err := t.lstat("mkdir", name); err == nil {
 		return &fs.PathError{Op: "mkdir", Path: name, Err: fs.ErrExist}
@@ -219,6 +273,7 @@ func (t *Upper) Symlink(target string, name string, user string, group string) e
 
 	t.m.Lock()
 	defer t.m.Unlock()
+	defer t.lowers.drop(name)
 
 	if _, _, err := t.lstat("symlink", name); err == nil {
 		return &fs.PathError{Op: "symlink", Path: name, Err: fs.ErrExist}
@@ -245,6 +300,8 @@ func (t *Upper) Link(oldname string, newname string) error {
 
 	t.m.Lock()
 	defer t.m.Unlock()
+	defer t.lowers.drop(oldname)
+	defer t.lowers.drop(newname)
 
 	st, up, err := t.lstat("link", oldname)
 	if err != nil {
@@ -282,6 +339,7 @@ func (t *Upper) Remove(name string) error {
 
 	t.m.Lock()
 	defer t.m.Unlock()
+	defer t.lowers.drop(name)
 
 	st, up, err := t.lstat("remove", name)
 	if err != nil {
@@ -321,6 +379,8 @@ func (t *Upper) Rename(oldname string, newname string) error {
 
 	t.m.Lock()
 	defer t.m.Unlock()
+	defer t.lowers.drop(oldname)
+	defer t.lowers.drop(newname)
 
 	st, up, err := t.lstat("rename", oldname)
 	if err != nil {
@@ -393,6 +453,7 @@ func (t *Upper) Chmod(name string, mode fs.FileMode) error {
 
 	t.m.Lock()
 	defer t.m.Unlock()
+	defer t.lowers.drop(name)
 
 	a, err := t.copied("chmod", name)
 	if err != nil {
@@ -412,6 +473,7 @@ func (t *Upper) Chown(name string, user string, group string) error {
 
 	t.m.Lock()
 	defer t.m.Unlock()
+	defer t.lowers.drop(name)
 
 	a, err := t.copied("chown", name)
 	if err != nil {
@@ -446,13 +508,13 @@ func (t *Upper) bound(name string) (mount, string, bool) {
 }
 
 // lstat describes name and reports whether the upper holds it.
-func (t *Upper) lstat(op string, name string) (_ fs.FileInfo, up bool, err error) {
+func (t *Upper) lstat(op string, name string) (st fs.FileInfo, up bool, err error) {
 	if !fs.ValidPath(name) {
 		return nil, false, &fs.PathError{Op: op, Path: name, Err: fs.ErrInvalid}
 	}
 
 	if _, _, ok := t.bound(name); ok || name == "." {
-		st, err := t.tree.Lstat(name)
+		st, err = t.tree.Lstat(name)
 		return st, false, err
 	}
 
@@ -460,7 +522,12 @@ func (t *Upper) lstat(op string, name string) (_ fs.FileInfo, up bool, err error
 		return nil, false, &fs.PathError{Op: op, Path: name, Err: fs.ErrNotExist}
 	}
 
-	if st, err := t.dir.Lstat(name); err == nil {
+	if t.lowers.has(name) {
+		st, err = t.tree.Lstat(name)
+		return st, false, err
+	}
+
+	if st, err = t.dir.Lstat(name); err == nil {
 		return st, true, nil
 	}
 
@@ -468,7 +535,11 @@ func (t *Upper) lstat(op string, name string) (_ fs.FileInfo, up bool, err error
 		return nil, false, &fs.PathError{Op: op, Path: name, Err: fs.ErrNotExist}
 	}
 
-	st, err := t.tree.Lstat(name)
+	if errorsx.Is(err, fs.ErrNotExist) {
+		t.lowers.add(name)
+	}
+
+	st, err = t.tree.Lstat(name)
 	return st, false, err
 }
 

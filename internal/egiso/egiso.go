@@ -1,4 +1,5 @@
-// Package egiso reads egiso images: eStargz archives, read lazily through their table of contents.
+// Package egiso reads egiso images: eStargz archives, their chunks compressed with gzip or zstd, read
+// lazily through their table of contents.
 // An archive is pinned to the digest of its table of contents, and every chunk of a file is
 // checked against the digest the table records for it before any of it is returned. The archive
 // is a read-only fs.FS whose symlinks resolve within the archive; a file's FileInfo.Sys is its
@@ -9,6 +10,9 @@
 package egiso
 
 import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"io"
 	"io/fs"
@@ -22,7 +26,9 @@ import (
 	"syscall"
 
 	"github.com/containerd/stargz-snapshotter/estargz"
+	"github.com/containerd/stargz-snapshotter/estargz/zstdchunked"
 	"github.com/egdaemon/eg/internal/errorsx"
+	"github.com/klauspost/compress/zstd"
 	"github.com/opencontainers/go-digest"
 )
 
@@ -31,10 +37,44 @@ const maxsymlinks = 40
 
 // Archive is an egiso opened for reading.
 type Archive struct {
+	sr     *io.SectionReader
 	r      *estargz.Reader
 	v      estargz.TOCEntryVerifier
 	closer io.Closer
 	named  func() (names, error)
+}
+
+// the magic number a zstd frame starts with.
+var zstdmagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+
+// decompressor decompresses one chunk's member, a gzip member or a zstd frame, reused from chunk to chunk.
+type decompressor struct {
+	br *bufio.Reader
+	gz *gzip.Reader
+	zs *zstd.Decoder
+}
+
+// the zstd decoder decodes in the calling goroutine, and skips the frame's checksum, as the chunk's digest
+// checks what it decodes.
+var decompressors = sync.Pool{New: func() any {
+	zs, _ := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.IgnoreChecksum(true))
+	return &decompressor{br: bufio.NewReaderSize(nil, 64<<10), gz: new(gzip.Reader), zs: zs}
+}}
+
+// reader decompresses the member r holds, a zstd frame or a gzip member by its magic number.
+func (t *decompressor) reader(r io.Reader) (_ io.Reader, err error) {
+	var (
+		magic []byte
+	)
+
+	t.br.Reset(r)
+	if magic, err = t.br.Peek(len(zstdmagic)); err != nil {
+		return nil, err
+	}
+	if bytes.Equal(magic, zstdmagic) {
+		return t.zs, t.zs.Reset(t.br)
+	}
+	return t.gz, t.gz.Reset(t.br)
 }
 
 // OpenURI opens the egiso uri names, as Open does: a local path or an https URL whose fragment is
@@ -107,7 +147,7 @@ func New(sr *io.SectionReader, toc digest.Digest) (_ *Archive, err error) {
 		v estargz.TOCEntryVerifier
 	)
 
-	if r, err = estargz.Open(sr); err != nil {
+	if r, err = estargz.Open(sr, estargz.WithDecompressors(new(zstdchunked.Decompressor))); err != nil {
 		return nil, errorsx.Wrap(err, "unable to open the egiso")
 	}
 
@@ -115,19 +155,63 @@ func New(sr *io.SectionReader, toc digest.Digest) (_ *Archive, err error) {
 		return nil, errorsx.Wrap(err, "unable to verify the egiso")
 	}
 
-	a := &Archive{r: r, v: v}
+	a := &Archive{sr: sr, r: r, v: v}
 	a.named = sync.OnceValues(func() (names, error) { return directory(a) })
 	return a, nil
 }
 
+// the size of the chunks Build writes unless its options say otherwise.
+const chunksize = 512 << 10
+
+// the zstd encoders compress a frame at a time, each frame declaring a window of one chunk, as no frame
+// holds more: a decoder buffers twice the window its frame declares, where zstdchunked's own frames
+// declare 8 MiB.
+var compressors = sync.Pool{New: func() any {
+	zs, _ := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault), zstd.WithLowerEncoderMem(true), zstd.WithWindowSize(chunksize))
+	return zs
+}}
+
+// zstdchunks compresses an egiso's chunks as zstd frames.
+type zstdchunks struct {
+	*zstdchunked.Compressor
+	*zstdchunked.Decompressor
+}
+
+// Writer compresses the frame estargz writes next to w.
+func (t zstdchunks) Writer(w io.Writer) (estargz.WriteFlushCloser, error) {
+	zs := compressors.Get().(*zstd.Encoder)
+	zs.Reset(w)
+	return zstdframe{zs}, nil
+}
+
+// zstdframe returns its encoder to the pool once it closes its frame.
+type zstdframe struct {
+	*zstd.Encoder
+}
+
+func (t zstdframe) Close() error {
+	if err := t.Encoder.Close(); err != nil {
+		return err
+	}
+	compressors.Put(t.Encoder)
+	return nil
+}
+
 // Build converts the tar archive to an egiso written to w, returning the digest of its table of
-// contents, which Open and New pin it to.
+// contents, which Open and New pin it to. Unless options say otherwise, its chunks are zstd frames of
+// at most 512 KiB: the host decompresses each chunk a machine reads, machine after machine, and zstd
+// decompresses several times faster than gzip at about the same size. An open file holds the chunk it
+// last read, and a read decompresses its chunk from the start, so a small chunk keeps both small.
 func Build(tar *io.SectionReader, w io.Writer, options ...estargz.Option) (_ digest.Digest, err error) {
 	var (
-		blob *estargz.Blob
+		blob     *estargz.Blob
+		defaults = []estargz.Option{
+			estargz.WithCompression(zstdchunks{&zstdchunked.Compressor{CompressionLevel: zstd.SpeedDefault}, new(zstdchunked.Decompressor)}),
+			estargz.WithChunkSize(chunksize),
+		}
 	)
 
-	if blob, err = estargz.Build(tar, options...); err != nil {
+	if blob, err = estargz.Build(tar, append(defaults, options...)...); err != nil {
 		return "", err
 	}
 	defer blob.Close()
@@ -158,14 +242,7 @@ func (t *Archive) Open(name string) (fs.File, error) {
 		return nil, err
 	}
 
-	f := &file{archive: t, name: name, e: e}
-	if e.Type == "reg" {
-		if f.data, err = t.r.OpenFile(e.Name); err != nil {
-			return nil, &fs.PathError{Op: "open", Path: name, Err: err}
-		}
-	}
-
-	return f, nil
+	return &file{archive: t, name: name, e: e}, nil
 }
 
 // Stat describes the named file, following symlinks.
@@ -306,7 +383,6 @@ type file struct {
 	archive *Archive
 	name    string
 	e       *estargz.TOCEntry
-	data    *io.SectionReader
 	offset  int64
 	// the verified chunk holding offset, and where in the file it starts.
 	chunk   []byte
@@ -363,10 +439,13 @@ func (t *file) Seek(offset int64, whence int) (int64, error) {
 	return offset, nil
 }
 
-// load reads the chunk holding off and checks it against the digest the table of contents records.
+// load reads the chunk holding off into the file's buffer, decompressing only the member that holds it,
+// and checks it against the digest the table of contents records.
 func (t *file) load(off int64) (err error) {
 	var (
-		v digest.Verifier
+		v     digest.Verifier
+		chunk []byte
+		zr    io.Reader
 	)
 
 	ce, ok := t.archive.r.ChunkEntryForOffset(t.e.Name, off)
@@ -378,8 +457,22 @@ func (t *file) load(off int64) (err error) {
 		return err
 	}
 
-	chunk := make([]byte, ce.ChunkSize)
-	if _, err = t.data.ReadAt(chunk, ce.ChunkOffset); err != nil && err != io.EOF {
+	// the buffer holds no verified chunk until this one checks out.
+	chunk, t.chunk = t.chunk[:0], nil
+	if int64(cap(chunk)) < ce.ChunkSize {
+		chunk = make([]byte, ce.ChunkSize)
+	}
+	chunk = chunk[:ce.ChunkSize]
+
+	d := decompressors.Get().(*decompressor)
+	defer decompressors.Put(d)
+	if zr, err = d.reader(io.NewSectionReader(t.archive.sr, ce.Offset, ce.NextOffset()-ce.Offset)); err != nil {
+		return err
+	}
+	if _, err = io.CopyN(io.Discard, zr, ce.InnerOffset); err != nil {
+		return err
+	}
+	if _, err = io.ReadFull(zr, chunk); err != nil {
 		return err
 	}
 

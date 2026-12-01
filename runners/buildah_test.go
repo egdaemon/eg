@@ -3,7 +3,6 @@ package runners
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"io"
 	"io/fs"
@@ -24,21 +23,19 @@ type tarentry struct {
 	data string
 }
 
-// gzlayer writes the entries as a gzipped tar archive.
-func gzlayer(t *testing.T, entries ...tarentry) []byte {
+// tarlayer writes the entries as an uncompressed tar archive, as buildah commits a layer.
+func tarlayer(t *testing.T, entries ...tarentry) []byte {
 	var (
 		buf bytes.Buffer
 	)
 
-	gz := gzip.NewWriter(&buf)
-	w := tar.NewWriter(gz)
+	w := tar.NewWriter(&buf)
 	for _, e := range entries {
 		require.NoError(t, w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: e.name, Mode: 0644, Size: int64(len(e.data))}))
 		_, err := w.Write([]byte(e.data))
 		require.NoError(t, err)
 	}
 	require.NoError(t, w.Close())
-	require.NoError(t, gz.Close())
 
 	return buf.Bytes()
 }
@@ -88,7 +85,7 @@ func TestSquashed(t *testing.T) {
 		for range images {
 			manifest := ocispec.Manifest{Config: document(t, layout, ocispec.Image{Config: ocispec.ImageConfig{Env: env}})}
 			for i := range layers {
-				manifest.Layers = append(manifest.Layers, blob(t, layout, gzlayer(t, tarentry{name: "layer", data: string(rune('a' + i))})))
+				manifest.Layers = append(manifest.Layers, blob(t, layout, tarlayer(t, tarentry{name: "layer", data: string(rune('a' + i))})))
 			}
 			index.Manifests = append(index.Manifests, document(t, layout, manifest))
 			if len(manifest.Layers) > 0 && first.Digest == "" {
@@ -140,14 +137,14 @@ func TestSquashed(t *testing.T) {
 }
 
 func TestWithenviron(t *testing.T) {
-	// rewrite writes the entries as a gzipped layer and returns withenviron's archive of it.
+	// rewrite writes the entries as a layer and returns withenviron's archive of it.
 	rewrite := func(t *testing.T, environ []string, entries ...tarentry) []byte {
 		var (
 			buf bytes.Buffer
 		)
 
 		layer := filepath.Join(t.TempDir(), "layer")
-		require.NoError(t, os.WriteFile(layer, gzlayer(t, entries...), 0600))
+		require.NoError(t, os.WriteFile(layer, tarlayer(t, entries...), 0600))
 		require.NoError(t, withenviron(t.Context(), layer, environ, &buf))
 		return buf.Bytes()
 	}
@@ -177,14 +174,14 @@ func TestWithenviron(t *testing.T) {
 		}, untar(t, archive))
 	})
 
-	t.Run("a layer that is not gzipped fails", func(t *testing.T) {
+	t.Run("a layer that is not a tar archive fails", func(t *testing.T) {
 		var (
 			buf bytes.Buffer
 		)
 
 		layer := filepath.Join(t.TempDir(), "layer")
 		require.NoError(t, os.WriteFile(layer, []byte("not a layer"), 0600))
-		require.ErrorContains(t, withenviron(t.Context(), layer, nil, &buf), "unable to decompress the image's layer")
+		require.ErrorContains(t, withenviron(t.Context(), layer, nil, &buf), "unable to read the image's layer")
 	})
 
 	t.Run("a missing layer fails", func(t *testing.T) {

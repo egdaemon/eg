@@ -16,17 +16,37 @@ import (
 	"time"
 
 	"github.com/containerd/stargz-snapshotter/estargz"
+	"github.com/containerd/stargz-snapshotter/estargz/zstdchunked"
 	"github.com/egdaemon/eg/internal/egiso"
+	"github.com/klauspost/compress/zstd"
 	"github.com/opencontainers/go-digest"
 	"github.com/stretchr/testify/require"
 )
+
+// gzipchunks compresses an egiso's chunks as gzip members, as egisos built before zstd are.
+type gzipchunks struct {
+	*estargz.GzipCompressor
+	*estargz.GzipDecompressor
+}
 
 // image builds an egiso of a small root filesystem and the extra entries, with 1 KiB chunks so the
 // large file spans many.
 func image(t *testing.T, extra ...*tar.Header) (blob []byte, toc digest.Digest, large []byte) {
 	var (
-		buf bytes.Buffer
 		out bytes.Buffer
+	)
+
+	tarball, large := rootfs(t, extra...)
+	toc, err := egiso.Build(section(tarball), &out, estargz.WithChunkSize(1024))
+	require.NoError(t, err)
+	return out.Bytes(), toc, large
+}
+
+// rootfs writes a small root filesystem and the extra entries as a tar archive, with a large file of
+// random bytes.
+func rootfs(t *testing.T, extra ...*tar.Header) (tarball []byte, large []byte) {
+	var (
+		buf bytes.Buffer
 	)
 
 	large = make([]byte, 10*1024+7)
@@ -61,9 +81,7 @@ func image(t *testing.T, extra ...*tar.Header) (blob []byte, toc digest.Digest, 
 	}
 	require.NoError(t, tw.Close())
 
-	toc, err = egiso.Build(io.NewSectionReader(bytes.NewReader(buf.Bytes()), 0, int64(buf.Len())), &out, estargz.WithChunkSize(1024))
-	require.NoError(t, err)
-	return out.Bytes(), toc, large
+	return buf.Bytes(), large
 }
 
 func section(b []byte) *io.SectionReader {
@@ -89,6 +107,59 @@ func TestArchive(t *testing.T) {
 		b, err := fs.ReadFile(archive, "home/egd/large")
 		require.NoError(t, err)
 		require.Equal(t, large, b)
+	})
+
+	t.Run("reads a file's chunks in any order", func(t *testing.T) {
+		var (
+			f fs.File
+		)
+
+		f, err = archive.Open("home/egd/large")
+		require.NoError(t, err)
+		defer f.Close()
+
+		for _, span := range []struct{ off, n int }{{9000, 100}, {10, 100}, {1000, 2100}, {10*1024 + 6, 1}, {0, 1}} {
+			_, err = f.(io.Seeker).Seek(int64(span.off), io.SeekStart)
+			require.NoError(t, err)
+			b := make([]byte, span.n)
+			_, err = io.ReadFull(f, b)
+			require.NoError(t, err)
+			require.Equal(t, large[span.off:span.off+span.n], b)
+		}
+	})
+
+	t.Run("reads an archive whose chunks are gzip members", func(t *testing.T) {
+		var (
+			out     bytes.Buffer
+			pinned  digest.Digest
+			gzipped *egiso.Archive
+			f       fs.File
+			b       []byte
+		)
+
+		tarball, want := rootfs(t)
+		pinned, err = egiso.Build(section(tarball), &out, estargz.WithChunkSize(1024), estargz.WithCompression(gzipchunks{estargz.NewGzipCompressor(), new(estargz.GzipDecompressor)}))
+		require.NoError(t, err)
+		gzipped, err = egiso.New(section(out.Bytes()), pinned)
+		require.NoError(t, err)
+
+		b, err = fs.ReadFile(gzipped, "home/egd/large")
+		require.NoError(t, err)
+		require.Equal(t, want, b)
+
+		f, err = gzipped.Open("home/egd/large")
+		require.NoError(t, err)
+		defer f.Close()
+		_, err = f.(io.Seeker).Seek(5000, io.SeekStart)
+		require.NoError(t, err)
+		b = make([]byte, 3000)
+		_, err = io.ReadFull(f, b)
+		require.NoError(t, err)
+		require.Equal(t, want[5000:8000], b)
+
+		b, err = fs.ReadFile(gzipped, "etc/hostname")
+		require.NoError(t, err)
+		require.Equal(t, "egd\n", string(b))
 	})
 
 	t.Run("reads a hardlink as the file it links to", func(t *testing.T) {
@@ -188,6 +259,87 @@ func TestArchive(t *testing.T) {
 	t.Run("refuses an invalid path", func(t *testing.T) {
 		_, err := archive.Open("/etc/hostname")
 		require.ErrorIs(t, err, fs.ErrInvalid)
+	})
+}
+
+func TestBuild(t *testing.T) {
+	// built writes a tar archive of one file of size random bytes and builds its egiso with options.
+	built := func(t *testing.T, size int, options ...estargz.Option) (blob []byte, toc digest.Digest, body []byte) {
+		var (
+			tarball bytes.Buffer
+			out     bytes.Buffer
+		)
+
+		body = make([]byte, size)
+		_, err := rand.Read(body)
+		require.NoError(t, err)
+		tw := tar.NewWriter(&tarball)
+		require.NoError(t, tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "file", Mode: 0644, Size: int64(size), ModTime: time.Unix(1700000000, 0)}))
+		_, err = tw.Write(body)
+		require.NoError(t, err)
+		require.NoError(t, tw.Close())
+
+		toc, err = egiso.Build(section(tarball.Bytes()), &out, options...)
+		require.NoError(t, err)
+		return out.Bytes(), toc, body
+	}
+
+	// chunks lists the size of each of the file's chunks and the archive from where each chunk's member starts.
+	chunks := func(t *testing.T, blob []byte) (sizes []int64, members [][]byte) {
+		r, err := estargz.Open(section(blob), estargz.WithDecompressors(new(zstdchunked.Decompressor)))
+		require.NoError(t, err)
+		e, ok := r.Lookup("file")
+		require.True(t, ok)
+		for off := int64(0); off < e.Size; {
+			ce, ok := r.ChunkEntryForOffset("file", off)
+			require.True(t, ok)
+			sizes = append(sizes, ce.ChunkSize)
+			members = append(members, blob[ce.Offset:])
+			off = ce.ChunkOffset + ce.ChunkSize
+		}
+		return sizes, members
+	}
+
+	t.Run("writes chunks of at most 512 KiB as zstd frames", func(t *testing.T) {
+		blob, _, _ := built(t, 1<<20+1)
+		sizes, members := chunks(t, blob)
+		require.Equal(t, []int64{512 << 10, 512 << 10, 1}, sizes)
+		for _, member := range members {
+			require.Equal(t, []byte{0x28, 0xb5, 0x2f, 0xfd}, member[:4])
+		}
+	})
+
+	t.Run("declares a window of at most one chunk in each frame", func(t *testing.T) {
+		var (
+			h zstd.Header
+		)
+
+		blob, _, _ := built(t, 1<<20+1)
+		_, members := chunks(t, blob)
+		for _, member := range members {
+			require.NoError(t, h.Decode(member))
+			require.LessOrEqual(t, h.WindowSize, uint64(512<<10))
+		}
+	})
+
+	t.Run("writes the chunk size options ask for", func(t *testing.T) {
+		blob, _, _ := built(t, 3000, estargz.WithChunkSize(1024))
+		sizes, _ := chunks(t, blob)
+		require.Equal(t, []int64{1024, 1024, 952}, sizes)
+	})
+
+	t.Run("writes an archive New reads back", func(t *testing.T) {
+		var (
+			a *egiso.Archive
+			b []byte
+		)
+
+		blob, toc, body := built(t, 1<<20+1)
+		a, err := egiso.New(section(blob), toc)
+		require.NoError(t, err)
+		b, err = fs.ReadFile(a, "file")
+		require.NoError(t, err)
+		require.Equal(t, body, b)
 	})
 }
 

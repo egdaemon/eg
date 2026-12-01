@@ -15,6 +15,7 @@ import (
 	"github.com/egdaemon/eg/internal/langx"
 	"github.com/egdaemon/eg/runtime/wasi/eg"
 	"github.com/egdaemon/eg/runtime/wasi/egenv"
+	"github.com/egdaemon/eg/runtime/wasi/egunsafe"
 	"github.com/egdaemon/eg/runtime/wasi/shell"
 	"github.com/egdaemon/eg/runtime/x/wasi/egfs"
 	"golang.org/x/time/rate"
@@ -174,15 +175,19 @@ func debugSocket(ctx context.Context, runtime shell.Command, path string) {
 func Prepare(c eg.C8S) eg.OpFn {
 	return func(ctx context.Context, o eg.Op) error {
 		const relpath = "Containerfile"
-		if err := egfs.CloneFS(ctx, egenv.DirectoryTemp(), relpath, skel); err != nil {
+		// the container proxy builds the file from its own container, which does not share the module's temp directory,
+		// the workload directory is what both see. the directory is the build context,
+		// isolated so every instance gets its own clean one.
+		dir := egenv.DirectoryWorkload(egunsafe.PatternIsolate(4, ".eg.egllm.%x"))
+		if err := egfs.CloneFS(ctx, dir, relpath, skel); err != nil {
 			return err
 		}
 
-		if err := egfs.CloneFS(ctx, egenv.DirectoryTemp(), "llama-server.service", skel); err != nil {
+		if err := egfs.CloneFS(ctx, dir, "llama-server.service", skel); err != nil {
 			return err
 		}
 
-		return eg.Build(c.BuildFromFile(filepath.Join(egenv.DirectoryTemp(), relpath)))(ctx, o)
+		return eg.Build(c.BuildFromFile(filepath.Join(dir, relpath)))(ctx, o)
 	}
 }
 

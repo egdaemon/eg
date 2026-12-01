@@ -235,11 +235,15 @@ func Prepare(c eg.C8S, archive fs.FS) eg.OpFn {
 			}
 		}
 
-		if err := egfs.CloneFS(ctx, egenv.DirectoryTemp(), relpath, archive); err != nil {
+		// the container proxy builds the file from its own container, which does not share the module's temp directory,
+		// the workload directory is what both see. the directory is the build context,
+		// isolated so every instance gets its own clean one.
+		dir := egenv.DirectoryWorkload(egunsafe.PatternIsolate(4, ".eg.egdebuild.%x"))
+		if err := egfs.CloneFS(ctx, dir, relpath, archive); err != nil {
 			return err
 		}
 
-		return eg.Build(c.BuildFromFile(filepath.Join(egenv.DirectoryTemp(), relpath)))(ctx, o)
+		return eg.Build(c.BuildFromFile(filepath.Join(dir, relpath)))(ctx, o)
 	}
 }
 

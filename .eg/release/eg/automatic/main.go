@@ -43,7 +43,7 @@ func main() {
 		egx.Retry(0).Delay(30*time.Second).Run(
 			eggithub.Promote(
 				egtarball.Name(egrel.TarLinux("amd64")),
-				egtarball.Name(egrel.TarLinux("arm64")),
+				// egtarball.Name(egrel.TarLinux("arm64")),
 				"egd-*.pkg.tar.*",
 				"eg_*_amd64.deb",
 				"egcoreutils_*_amd64.deb",

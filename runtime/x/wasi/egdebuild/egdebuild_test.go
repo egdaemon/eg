@@ -1,13 +1,14 @@
 package egdebuild_test
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/egdaemon/eg"
 	"github.com/egdaemon/eg/internal/egtest"
 	"github.com/egdaemon/eg/internal/testx"
 	"github.com/egdaemon/eg/interp/runtime/wasi/ffierrors"
+	"github.com/egdaemon/eg/runtime/wasi/egenv"
 	"github.com/egdaemon/eg/runtime/x/wasi/egdebuild"
 	"github.com/stretchr/testify/require"
 )
@@ -18,12 +19,18 @@ func TestBuildContainer(t *testing.T) {
 	ctx, done := testx.Context(t)
 	defer done()
 
+	t.Setenv(eg.EnvComputeWorkspaceDirectory, t.TempDir())
+
 	// the build outcome depends on the environment: on a host it is not implemented,
 	// within a workload the control socket performs the build and succeeds.
 	if err := egdebuild.Prepare(egdebuild.Runner(), nil)(ctx, egtest.Op()); err != nil {
 		require.Error(t, err, ffierrors.ErrNotImplemented)
 	}
-	s := testx.ReadMD5(os.TempDir(), "Containerfile")
+	// every Prepare writes to an isolated directory of the workload directory, the one the container proxy sees.
+	written, err := filepath.Glob(egenv.DirectoryWorkload(".eg.egdebuild.*", "Containerfile"))
+	require.NoError(t, err)
+	require.Len(t, written, 1)
+	s := testx.ReadMD5(filepath.Dir(written[0]), "Containerfile")
 	require.Equal(t, testx.ReadMD5(filepath.Join(".debian", "Containerfile")), s)
 }
 

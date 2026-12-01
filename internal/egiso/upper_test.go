@@ -69,6 +69,68 @@ func TestUpper(t *testing.T) {
 		return listed
 	}
 
+	// looked looks name up and requires it exists, so the upper knows it as the tree's.
+	looked := func(t *testing.T, u *egiso.Upper, name string) {
+		_, err := u.Lstat(name)
+		require.NoError(t, err)
+	}
+
+	t.Run("a removal hides a file of the tree looked up before", func(t *testing.T) {
+		u, _ := upper(t)
+		looked(t, u, "etc/hostname")
+		require.NoError(t, u.Remove("etc/hostname"))
+		_, err := u.Lstat("etc/hostname")
+		require.ErrorIs(t, err, fs.ErrNotExist)
+	})
+
+	t.Run("a rename moves a directory of the tree whose entries were looked up before", func(t *testing.T) {
+		u, _ := upper(t)
+		looked(t, u, "etc/apt/sources")
+		require.NoError(t, u.Rename("etc/apt", "etc/moved"))
+		_, err := u.Lstat("etc/apt/sources")
+		require.ErrorIs(t, err, fs.ErrNotExist)
+		require.Equal(t, "etc/apt/sources", read(t, u, "etc/moved/sources"))
+	})
+
+	t.Run("a mode change shows on a file of the tree looked up before", func(t *testing.T) {
+		u, _ := upper(t)
+		looked(t, u, "etc/hostname")
+		require.NoError(t, u.Chmod("etc/hostname", 0600))
+		st, err := u.Lstat("etc/hostname")
+		require.NoError(t, err)
+		require.Equal(t, fs.FileMode(0600), st.Mode().Perm())
+	})
+
+	t.Run("a write shows in a file of the tree looked up before", func(t *testing.T) {
+		u, _ := upper(t)
+		looked(t, u, "etc/hostname")
+		write(t, u, "etc/hostname", os.O_WRONLY|os.O_TRUNC, "changed")
+		st, err := u.Lstat("etc/hostname")
+		require.NoError(t, err)
+		require.Equal(t, int64(len("changed")), st.Size())
+		require.Equal(t, "changed", read(t, u, "etc/hostname"))
+	})
+
+	t.Run("a file created where a lookup found nothing shows", func(t *testing.T) {
+		u, _ := upper(t)
+		_, err := u.Lstat("usr/bin/new")
+		require.ErrorIs(t, err, fs.ErrNotExist)
+		write(t, u, "usr/bin/new", os.O_WRONLY|os.O_CREATE, "new")
+		require.Equal(t, "new", read(t, u, "usr/bin/new"))
+	})
+
+	t.Run("a directory of the tree looked up before keeps its entries when one is created in it", func(t *testing.T) {
+		u, _ := upper(t)
+		looked(t, u, "etc")
+		looked(t, u, "etc/hostname")
+		write(t, u, "etc/new", os.O_WRONLY|os.O_CREATE, "new")
+		st, err := u.Lstat("etc")
+		require.NoError(t, err)
+		require.True(t, st.IsDir())
+		require.Equal(t, []string{"apt", "hostname", "new"}, names(t, u, "etc"))
+		require.Equal(t, "etc/hostname", read(t, u, "etc/hostname"))
+	})
+
 	t.Run("reads the tree through an empty upper", func(t *testing.T) {
 		u, _ := upper(t)
 		require.Equal(t, "etc/hostname", read(t, u, "etc/hostname"))
@@ -207,6 +269,22 @@ func TestUpper(t *testing.T) {
 
 		_, err = u.Lstat("srv")
 		require.ErrorIs(t, err, fs.ErrNotExist)
+	})
+
+	t.Run("keeps the owner of a sibling whose name starts with the renamed directory's", func(t *testing.T) {
+		u, _ := upper(t)
+		require.NoError(t, u.Mkdir("srv", 0755, "alice", egiso.Default))
+		write(t, u, "srv/data", os.O_WRONLY|os.O_CREATE, "data")
+		require.NoError(t, u.Mkdir("srvx", 0755, "bob", egiso.Default))
+		require.NoError(t, u.Rename("srv", "opt"))
+
+		user, _, err := u.Owner("opt")
+		require.NoError(t, err)
+		require.Equal(t, "alice", user)
+
+		user, _, err = u.Owner("srvx")
+		require.NoError(t, err)
+		require.Equal(t, "bob", user)
 	})
 
 	t.Run("renames a directory of the tree with everything in it", func(t *testing.T) {

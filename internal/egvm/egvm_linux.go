@@ -285,15 +285,17 @@ func scope(pid int, m Machine) (err error) {
 	return nil
 }
 
-// nftables is the ruleset the machine loads to reach only what fw permits, besides its loopback and
-// DNS: fw's allowed prefixes, then nothing of its blocked ones. It filters what leaves the machine
-// and what the machine forwards for its own containers; nothing enters a machine it did not ask for.
+// nftables is the ruleset the machine loads to reach only what fw permits, besides its loopback, DNS
+// and IPv6 neighbor discovery: fw's allowed prefixes, then nothing of its blocked ones. It filters what
+// leaves the machine and what the machine forwards for its own containers; nothing enters a machine it
+// did not ask for. Neighbor discovery goes to the link-local and multicast prefixes fw blocks, and
+// without it the machine loses its IPv6 gateway once the gateway's neighbor entry goes stale.
 func nftables(fw wnetruntime.Firewall) string {
 	var (
 		b strings.Builder
 	)
 
-	b.WriteString("table inet eg {\n\tchain reach {\n\t\tmeta l4proto { tcp, udp } th dport 53 accept\n")
+	b.WriteString("table inet eg {\n\tchain reach {\n\t\tmeta l4proto { tcp, udp } th dport 53 accept\n\t\ticmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept\n")
 	addresses(&b, fw.Allow, "accept")
 	addresses(&b, fw.Block, "drop")
 	b.WriteString("\t}\n\tchain output {\n\t\ttype filter hook output priority filter; policy accept;\n\t\toifname \"lo\" accept\n\t\tjump reach\n\t}\n")

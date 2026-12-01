@@ -2,7 +2,7 @@ package runners
 
 import (
 	"archive/tar"
-	"compress/gzip"
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/containerd/stargz-snapshotter/estargz"
 	"github.com/egdaemon/eg/internal/egiso"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/execx"
@@ -72,7 +71,6 @@ func ImageEgiso(ctx context.Context, cache, image string) (_ string, err error) 
 	var (
 		id        string
 		container string
-		squash    string
 		layout    string
 		layer     string
 		environ   []string
@@ -115,18 +113,12 @@ func ImageEgiso(ctx context.Context, cache, image string) (_ string, err error) 
 		errorsx.Log(errorsx.Wrapf(exec.Command("buildah", "rm", container).Run(), "unable to remove the container: %s", container))
 	}()
 
-	if squash, err = execx.String(ctx, "buildah", "commit", "-q", "--squash", "--timestamp", "0", container); err != nil {
-		return "", errorsx.Wrap(err, "unable to squash the image")
-	}
-	squash = strings.TrimSpace(squash)
-	defer func() {
-		errorsx.Log(errorsx.Wrapf(exec.Command("buildah", "rmi", squash).Run(), "unable to remove the squashed image: %s", squash))
-	}()
-
-	cmd = exec.CommandContext(ctx, "buildah", "push", "--compression-format", "gzip", "--force-compression", squash, "oci:"+layout)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	// the squash goes straight to the layout uncompressed, as buildah commits by default, so the layer is
+	// written once and read back without decompressing it.
+	cmd = exec.CommandContext(ctx, "buildah", "commit", "-q", "--squash", "--timestamp", "0", container, "oci:"+layout)
+	cmd.Stderr = os.Stderr
 	if err = execx.MaybeRun(cmd); err != nil {
-		return "", errorsx.Wrap(err, "unable to write the image's layout")
+		return "", errorsx.Wrap(err, "unable to squash the image")
 	}
 
 	if layer, environ, err = squashed(layout); err != nil {
@@ -151,8 +143,7 @@ func ImageEgiso(ctx context.Context, cache, image string) (_ string, err error) 
 	}
 	defer out.Close()
 
-	// estargz defaults to gzip.BestCompression, twice the cpu of the default level for an egiso a few percent smaller.
-	if toc, err = egiso.Build(io.NewSectionReader(root, 0, st.Size()), out, estargz.WithCompressionLevel(gzip.DefaultCompression)); err != nil {
+	if toc, err = egiso.Build(io.NewSectionReader(root, 0, st.Size()), out); err != nil {
 		return "", errorsx.Wrap(err, "unable to build the egiso")
 	}
 
@@ -218,13 +209,14 @@ func decode(p string, v any) (err error) {
 	return json.Unmarshal(b, v)
 }
 
-// withenviron writes the gzipped layer to dst as a tar archive whose etc/environment holds environ,
+// withenviron writes the uncompressed layer to dst as a tar archive whose etc/environment holds environ,
 // since an archive holds only the filesystem and the environment is the image's configuration.
 func withenviron(ctx context.Context, layer string, environ []string, dst io.Writer) (err error) {
 	var (
 		src     *os.File
-		gz      *gzip.Reader
 		entries iterx.Seq[*tar.Header]
+		// copies each entry through one buffer, where io.Copy allocates one for every entry.
+		br = bufio.NewReaderSize(nil, 32<<10)
 	)
 
 	if src, err = os.Open(layer); err != nil {
@@ -232,12 +224,7 @@ func withenviron(ctx context.Context, layer string, environ []string, dst io.Wri
 	}
 	defer src.Close()
 
-	if gz, err = gzip.NewReader(src); err != nil {
-		return errorsx.Wrap(err, "unable to decompress the image's layer")
-	}
-	defer gz.Close()
-
-	r := tar.NewReader(gz)
+	r := tar.NewReader(src)
 	w := tar.NewWriter(dst)
 
 	entries = tarx.Entries(r)
@@ -246,7 +233,8 @@ func withenviron(ctx context.Context, layer string, environ []string, dst io.Wri
 			continue
 		}
 
-		if err = tarx.WriteFileToArchive(w, hdr, r); err != nil {
+		br.Reset(r)
+		if err = tarx.WriteFileToArchive(w, hdr, br); err != nil {
 			return errorsx.Wrap(err, "unable to copy the image's layer")
 		}
 	}

@@ -88,7 +88,11 @@ func (t nfsfs) OpenFile(name string, flag int, perm fs.FileMode) (billy.File, er
 	if err != nil {
 		return nil, err
 	}
+	return t.open(name, resolved, flag, perm)
+}
 
+// open opens name, which resolves to resolved, a name no symlink leads through.
+func (t nfsfs) open(name string, resolved string, flag int, perm fs.FileMode) (billy.File, error) {
 	if flag&(os.O_WRONLY|os.O_RDWR|os.O_CREATE|os.O_TRUNC|os.O_APPEND) != 0 {
 		f, err := t.sys.upper.OpenFile(resolved, flag, perm, t.sys.user, t.sys.group)
 		if err != nil {
@@ -285,6 +289,9 @@ func (t nfsfs) lstat(name string) (fs.FileInfo, error) {
 
 // clean turns a path go-nfs joined, "" for the root, into a name of the upper.
 func clean(name string) string {
+	if fs.ValidPath(name) {
+		return name
+	}
 	if cleaned := path.Clean("/" + name); cleaned != "/" {
 		return cleaned[1:]
 	}

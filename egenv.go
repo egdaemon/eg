@@ -69,6 +69,7 @@ const (
 
 const (
 	EnvP2PProxyDisabled = "EG_P2P_PROXY_DISABLED"
+	EnvP2PWebRTCDirect  = "EG_P2P_WEBRTC_DIRECT" // udp port to listen on for webrtc-direct so browsers can connect without a relay. development only, defaults to 0 (disabled).
 )
 
 // Logging settings

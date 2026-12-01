@@ -91,7 +91,7 @@ func run(ctx context.Context, _ eg.Op) error {
 		// bootstrap env derives the daemon's seed the same way authorize seed does, and the daemon consumes the derived value.
 		// the containers the daemon runs reach egmeta's development services on the host, see containers.conf.
 		runtime.Newf("install -D -m 0644 %s /etc/containers/containers.conf.d/eg-dev-compute.conf", egenv.WorkingDirectory(".eg", "dev", "compute", "containers.conf")).Privileged(),
-		runtime.Newf("%s actl bootstrap env daemon --account=${EG_ACCOUNT} --seed=${EG_DEV_SEED} --api --vram=0B -e EG_COMPUTE_TLS_INSECURE=true -e EG_COMPUTE_PODMAN_WORKLOAD=true | tee %s | %s secrets redact", egbin, envfile, egbin),
+		runtime.Newf("%s actl bootstrap env daemon --account=${EG_ACCOUNT} --seed=${EG_DEV_SEED} --api --vram=0B -e EG_COMPUTE_TLS_INSECURE=true -e EG_COMPUTE_PODMAN_WORKLOAD=true -e EG_P2P_WEBRTC_DIRECT=8082 | tee %s | %s secrets redact", egbin, envfile, egbin),
 	)
 	if err != nil {
 		return err

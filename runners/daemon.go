@@ -207,6 +207,15 @@ func AgentOptionPublish(ports ...int) AgentOption {
 	}
 }
 
+// AgentOptionPublishUDP publishes the udp ports to the host.
+func AgentOptionPublishUDP(ports ...int) AgentOption {
+	return func(a *Agent) {
+		for _, p := range ports {
+			a.literals = append(a.literals, "--publish", fmt.Sprintf("%d:%d/udp", p, p))
+		}
+	}
+}
+
 // ZeroAgent applies the options to an agent that has nothing else, for the options they provide to a container.
 func ZeroAgent(options ...AgentOption) Agent {
 	return langx.Clone(Agent{}, options...)

@@ -6,6 +6,8 @@
 --ttl=infinity
 --mount-read-only=${HOME}/.ssh:/workload/ssh
 --vram=0B
+# the daemon listens for browsers on webrtc-direct (EG_P2P_WEBRTC_DIRECT=8082, set in main.go), keep the two in sync.
+--udp-ports=8082
 
 [local]
 --ttl=infinity

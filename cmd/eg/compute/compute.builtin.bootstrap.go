@@ -65,6 +65,7 @@ type builtinBootstrap struct {
 	GitRemote        string   `name:"git-remote" help:"name of the git remote to use" default:"${vars_git_default_remote_name}"`
 	GitReference     string   `name:"git-ref" help:"name of the branch or commit to checkout" default:"${vars_git_head_reference}"`
 	Ports            []int    `name:"ports" help:"list of ports to publish to the host system" hidden:"true"`
+	UDPPorts         []int    `name:"udp-ports" help:"list of udp ports to publish to the host system" hidden:"true"`
 	ContainerArgs    []string `name:"cargs" help:"list of command line arguments to pass to the root container" hidden:"true"`
 	Secrets          []string `name:"secret" help:"List of secret URIs to use. Examples: chachasm://passphrase@/path/to/file, gcpsm://project-id/secret-name/version, awssm://secret-name?region=us-east-1"`
 	Profile          string   `name:"profile" help:"enable profiling of module runs (cpu,heap,mem,allocs,block)" enum:"cpu,heap,mem,allocs,block," default:""`
@@ -251,6 +252,7 @@ func (t builtinBootstrap) Run(gctx *cmdopts.Global, hotswapbin *cmdopts.HotswapP
 		runners.AgentOptionCommandLine("--env-file", environpath), // required for tty to work correctly in local mode.
 		runners.AgentOptionHostOS(),
 		runners.AgentOptionPublish(t.Ports...),
+		runners.AgentOptionPublishUDP(t.UDPPorts...),
 		runners.AgentOptionCores(t.RuntimeResources.Cores),
 		runners.AgentOptionMemory(uint64(t.RuntimeResources.Memory)),
 		runners.AgentOptionEnv(eg.EnvComputeRunID, uid.String()),

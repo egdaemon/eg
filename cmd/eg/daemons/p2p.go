@@ -2,11 +2,14 @@ package daemons
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log"
 	"net"
 
+	"github.com/egdaemon/eg"
 	"github.com/egdaemon/eg/internal/cryptox"
+	"github.com/egdaemon/eg/internal/envx"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/libp2px"
 	"github.com/egdaemon/eg/internal/netx"
@@ -41,13 +44,20 @@ func P2PProxyGated(ctx context.Context, seed []byte, httpl net.Listener, gate Ga
 		return zero, errorsx.Wrap(err, "unable to generate p2p credentials")
 	}
 
+	listen := []string{
+		"/ip4/0.0.0.0/tcp/0",
+		"/ip6/::/tcp/0",
+		"/ip4/0.0.0.0/udp/0/quic-v1",
+		"/ip6/::/udp/0/quic-v1",
+	}
+
+	// development only: browsers can dial webrtc-direct without a relay. DefaultTransports includes the transport.
+	if port := envx.Int(0, eg.EnvP2PWebRTCDirect); port > 0 {
+		listen = append(listen, fmt.Sprintf("/ip4/0.0.0.0/udp/%d/webrtc-direct", port), fmt.Sprintf("/ip6/::/udp/%d/webrtc-direct", port))
+	}
+
 	self := errorsx.Must(libp2p.New(
-		libp2p.ListenAddrStrings(
-			"/ip4/0.0.0.0/tcp/0",
-			"/ip6/::/tcp/0",
-			"/ip4/0.0.0.0/udp/0/quic-v1",
-			"/ip6/::/udp/0/quic-v1",
-		),
+		libp2p.ListenAddrStrings(listen...),
 		libp2p.Identity(priv),
 		libp2p.DefaultTransports,
 		libp2p.DefaultMuxers,
@@ -125,6 +135,7 @@ func P2PProxyGated(ctx context.Context, seed []byte, httpl net.Listener, gate Ga
 
 	// go libp2px.DebugEvents(p2p)
 	log.Println("p2p identity", p2p.ID(), libp2px.Address(p2p))
+	log.Println("p2p addresses", p2p.Addrs())
 
 	return p2p, nil
 }

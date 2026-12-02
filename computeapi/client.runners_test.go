@@ -31,6 +31,17 @@ func TestPushClientRunnersSearch(t *testing.T) {
 		require.Equal(t, "abc", resp.Items[0].Id)
 		require.True(t, resp.Items[0].Global)
 	})
+
+	t.Run("a global request asks for the runners shared by other accounts", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			require.Equal(t, "true", r.URL.Query().Get("global"))
+			_, _ = w.Write([]byte(`{"next":{"offset":"0","limit":"10"},"items":[]}`))
+		}))
+		defer srv.Close()
+
+		_, err := PushClient{c: srv.Client(), host: srv.URL}.RunnersSearch(t.Context(), &compute.SearchRequest{Global: true, Limit: 10})
+		require.NoError(t, err)
+	})
 }
 
 func TestPushClientRunnersDestroy(t *testing.T) {

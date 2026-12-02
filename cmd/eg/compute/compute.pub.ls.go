@@ -23,6 +23,7 @@ type pubList struct {
 	Cores       uint64 `name:"cores" help:"only runners with at least this many cores"`
 	Memory      uint64 `name:"memory" help:"only runners with at least this much memory in bytes"`
 	Vram        uint64 `name:"vram" help:"only runners with at least this much video memory in bytes"`
+	Global      bool   `name:"global" help:"also list runners shared with other accounts, they are marked with a *" default:"false"`
 }
 
 func (t pubList) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, ident *cmdidentity.T) (err error) {
@@ -51,7 +52,7 @@ func (t pubList) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, ident *cmdid
 // list retrieves every runner of the account matching the filters, following the pages.
 func (t pubList) list(ctx context.Context, c *computeapi.PushClient) (runners []*compute.Compute, err error) {
 	var (
-		req = &compute.SearchRequest{Query: t.Query, Os: t.OS, Arch: t.Arch, Cores: t.Cores, Memory: t.Memory, Vram: t.Vram, Limit: 100}
+		req = &compute.SearchRequest{Query: t.Query, Os: t.OS, Arch: t.Arch, Cores: t.Cores, Memory: t.Memory, Vram: t.Vram, Global: t.Global, Limit: 100}
 	)
 
 	for {

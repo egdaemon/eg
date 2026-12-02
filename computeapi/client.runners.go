@@ -13,8 +13,8 @@ import (
 	"github.com/egdaemon/eg/jsonx"
 )
 
-// RunnersSearch retrieves a page of the account's live runners. the request is never global, runners
-// shared by other accounts are not searchable here. the response's Next carries the request for the following
+// RunnersSearch retrieves a page of the account's live runners. when the request is global the runners
+// shared by other accounts are included as well. the response's Next carries the request for the following
 // page, an offset of zero means there are no more pages.
 func (t PushClient) RunnersSearch(ctx context.Context, req *compute.SearchRequest) (_ *compute.SearchResponse, err error) {
 	var (
@@ -30,6 +30,9 @@ func (t PushClient) RunnersSearch(ctx context.Context, req *compute.SearchReques
 	form.Set("vram", strconv.FormatUint(req.GetVram(), 10))
 	form.Set("offset", strconv.FormatUint(req.GetOffset(), 10))
 	form.Set("limit", strconv.FormatUint(req.GetLimit(), 10))
+	if req.GetGlobal() {
+		form.Set("global", "true")
+	}
 
 	httpreq, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/c/runners/?%s", t.host, form.Encode()), nil)
 	if err != nil {

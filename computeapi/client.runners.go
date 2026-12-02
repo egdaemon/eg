@@ -30,9 +30,7 @@ func (t PushClient) RunnersSearch(ctx context.Context, req *compute.SearchReques
 	form.Set("vram", strconv.FormatUint(req.GetVram(), 10))
 	form.Set("offset", strconv.FormatUint(req.GetOffset(), 10))
 	form.Set("limit", strconv.FormatUint(req.GetLimit(), 10))
-	if req.GetGlobal() {
-		form.Set("global", "true")
-	}
+	form.Set("global", strconv.FormatBool(req.GetGlobal()))
 
 	httpreq, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/c/runners/?%s", t.host, form.Encode()), nil)
 	if err != nil {

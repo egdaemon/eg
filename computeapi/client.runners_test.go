@@ -19,7 +19,7 @@ func TestPushClientRunnersSearch(t *testing.T) {
 			require.Equal(t, "4", r.URL.Query().Get("cores"))
 			require.Equal(t, "2", r.URL.Query().Get("offset"))
 			require.Equal(t, "10", r.URL.Query().Get("limit"))
-			require.False(t, r.URL.Query().Has("global"))
+			require.Equal(t, "false", r.URL.Query().Get("global"))
 			_, _ = w.Write([]byte(`{"next":{"offset":"3","limit":"10"},"items":[{"id":"abc","description":"box","global":true}]}`))
 		}))
 		defer srv.Close()

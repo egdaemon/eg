@@ -3,6 +3,7 @@ package compute
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -16,6 +17,7 @@ import (
 	"github.com/egdaemon/eg/identity"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/sshx"
+	"golang.org/x/term"
 )
 
 type lsCmd struct {
@@ -101,12 +103,19 @@ func renderWorkloads(items ...*computeapi.Enqueued) string {
 		Border(lipgloss.NormalBorder()).
 		Headers("STATE", "QUEUED", "RUNNING", "TTL", "ID", "WORKLOAD", "OS/ARCH", "COMMIT", "CREATED", "STARTED").
 		Rows(rows...).
+		Wrap(true).
 		StyleFunc(func(row, col int) lipgloss.Style {
 			if row == table.HeaderRow {
 				return bold.Padding(0, 1)
 			}
 			return lipgloss.NewStyle().Padding(0, 1)
 		})
+
+	// fit the terminal when there is one. GetSize errors for pipes/redirects, in which case the natural width is kept.
+	// Width also expands tables, so only ever shrink.
+	if width, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
+		tbl = tbl.Width(min(width, lipgloss.Width(tbl.String())))
+	}
 
 	return fmt.Sprintf("workloads: %d\n\n%s", len(items), tbl.String())
 }

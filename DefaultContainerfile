@@ -4,8 +4,6 @@ ARG GOBIN="/usr/bin"
 ARG GOMODCACHE="/tmp/gomod"
 ARG GOCACHE="/tmp/gocache"
 
-ARG EG_COMMIT="unknown"
-RUN echo "cache buster ${EG_COMMIT}"
 # put apt in non-interactive mode
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -35,12 +33,15 @@ RUN apt-get update && apt-get install -y gh
 RUN ssh-keyscan -H github.com >> /etc/ssh/ssh_known_hosts
 RUN ssh-keyscan -H gitlab.com >> /etc/ssh/ssh_known_hosts
 
+ARG EG_COMMIT="unknown"
+RUN apt-get update && apt-get -y upgrade
+
+# print the install version for diagnostics
+RUN eg version
+
 RUN systemd-tmpfiles --create
 RUN systemd-tmpfiles --clean
 
 # # useful/temporary to deal with launchpad slowness/broken releases...
 # RUN apt-get install -y --no-install-recommends libbtrfs-dev libassuan-dev libc6-dev libdevmapper-dev libglib2.0-dev libgpgme-dev libgpg-error-dev libprotobuf-dev libprotobuf-c-dev libseccomp-dev libselinux1-dev libsystemd-dev
 # RUN GOPROXY=direct go install github.com/egdaemon/eg/...@latest
-
-# print the install version for diagnostics
-RUN eg version

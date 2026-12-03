@@ -2,8 +2,9 @@
 package cmdrepo
 
 type Cmd struct {
-	Whoami  Whoami  `cmd:"" name:"whoami" help:"display the current credentials, and the account and profile used for this repository"`
-	Default Default `cmd:"" name:"default" help:"manage the defaults for this repository"`
+	Whoami   Whoami   `cmd:"" name:"whoami" help:"display the current credentials, and the account and profile used for this repository"`
+	Default  Default  `cmd:"" name:"default" help:"manage the defaults for this repository"`
+	Schedule Schedule `cmd:"" name:"schedule" help:"manage the scheduled workloads of this repository"`
 }
 
 type Default struct {

@@ -48,9 +48,9 @@ func main() {
 				"egd-*.pkg.tar.*",
 				"eg_*_amd64.deb",
 				"egcoreutils_*_amd64.deb",
-				egrel.Machine("arm64")+".egiso",
-				egrel.Machine("arm64")+".Image",
-				egrel.Machine("arm64")+".initramfs",
+				"eg.darwin.arm64.egiso",
+				"eg.darwin.arm64.Image",
+				"eg.darwin.arm64.initramfs",
 			),
 		),
 	)

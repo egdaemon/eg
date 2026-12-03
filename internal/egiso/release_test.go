@@ -1,8 +1,7 @@
-package runners
+package egiso_test
 
 import (
 	"bytes"
-	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -18,26 +17,21 @@ import (
 )
 
 func TestReleased(t *testing.T) {
-	// release builds an egiso holding hostname, and serves it with its kernel and initramfs, but for the
-	// files omitted, counting the requests for whole files.
-	release := func(t *testing.T, hostname string, omitted ...string) (srv *httptest.Server, toc digest.Digest, downloads *atomic.Int64) {
-		var (
-			out bytes.Buffer
-		)
-
-		layer := tarlayer(t, tarentry{name: "etc/hostname", data: hostname})
-		toc, err := egiso.Build(io.NewSectionReader(bytes.NewReader(layer), 0, int64(len(layer))), &out)
-		require.NoError(t, err)
+	// release serves an egiso of its own with a kernel and initramfs named for label, but for the files
+	// omitted, counting the requests for whole files.
+	release := func(t *testing.T, label string, omitted ...string) (srv *httptest.Server, toc digest.Digest, downloads *atomic.Int64) {
+		blob, toc, _ := image(t)
 
 		downloads = new(atomic.Int64)
 		files := map[string][]byte{
-			"/eg.darwin.arm64.egiso":     out.Bytes(),
-			"/eg.darwin.arm64.Image":     []byte("kernel " + hostname),
-			"/eg.darwin.arm64.initramfs": []byte("initramfs " + hostname),
+			"/eg.darwin.arm64.egiso":     blob,
+			"/eg.darwin.arm64.Image":     []byte("kernel " + label),
+			"/eg.darwin.arm64.initramfs": []byte("initramfs " + label),
 		}
 		for _, name := range omitted {
 			delete(files, name)
 		}
+
 		srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			b, ok := files[r.URL.Path]
 			if !ok {
@@ -54,9 +48,9 @@ func TestReleased(t *testing.T) {
 	}
 
 	t.Run("downloads the egiso, its kernel and initramfs pinned to its table of contents", func(t *testing.T) {
-		srv, toc, _ := release(t, "egd\n")
+		srv, toc, _ := release(t, "egd")
 
-		uri, dir, err := Released(t.Context(), srv.Client(), t.TempDir(), srv.URL+"/eg.darwin.arm64.egiso")
+		uri, dir, err := egiso.Released(t.Context(), srv.Client(), t.TempDir(), srv.URL+"/eg.darwin.arm64.egiso")
 		require.NoError(t, err)
 		require.Equal(t, filepath.Join(dir, "root.egiso")+"#"+toc.String(), uri)
 
@@ -69,19 +63,19 @@ func TestReleased(t *testing.T) {
 
 		b, err = os.ReadFile(filepath.Join(dir, "Image"))
 		require.NoError(t, err)
-		require.Equal(t, "kernel egd\n", string(b))
+		require.Equal(t, "kernel egd", string(b))
 		b, err = os.ReadFile(filepath.Join(dir, "initramfs"))
 		require.NoError(t, err)
-		require.Equal(t, "initramfs egd\n", string(b))
+		require.Equal(t, "initramfs egd", string(b))
 	})
 
 	t.Run("downloads a release once", func(t *testing.T) {
-		srv, _, downloads := release(t, "egd\n")
+		srv, _, downloads := release(t, "egd")
 		cache := t.TempDir()
 
-		first, _, err := Released(t.Context(), srv.Client(), cache, srv.URL+"/eg.darwin.arm64.egiso")
+		first, _, err := egiso.Released(t.Context(), srv.Client(), cache, srv.URL+"/eg.darwin.arm64.egiso")
 		require.NoError(t, err)
-		second, _, err := Released(t.Context(), srv.Client(), cache, srv.URL+"/eg.darwin.arm64.egiso")
+		second, _, err := egiso.Released(t.Context(), srv.Client(), cache, srv.URL+"/eg.darwin.arm64.egiso")
 		require.NoError(t, err)
 
 		require.Equal(t, first, second)
@@ -90,12 +84,12 @@ func TestReleased(t *testing.T) {
 
 	t.Run("keeps only the latest release", func(t *testing.T) {
 		cache := t.TempDir()
-		older, _, _ := release(t, "older\n")
-		newer, toc, _ := release(t, "newer\n")
+		older, _, _ := release(t, "older")
+		newer, toc, _ := release(t, "newer")
 
-		_, _, err := Released(t.Context(), older.Client(), cache, older.URL+"/eg.darwin.arm64.egiso")
+		_, _, err := egiso.Released(t.Context(), older.Client(), cache, older.URL+"/eg.darwin.arm64.egiso")
 		require.NoError(t, err)
-		_, _, err = Released(t.Context(), newer.Client(), cache, newer.URL+"/eg.darwin.arm64.egiso")
+		_, _, err = egiso.Released(t.Context(), newer.Client(), cache, newer.URL+"/eg.darwin.arm64.egiso")
 		require.NoError(t, err)
 
 		entries, err := os.ReadDir(cache)
@@ -105,10 +99,10 @@ func TestReleased(t *testing.T) {
 	})
 
 	t.Run("refuses a release missing its kernel, leaving it unrecorded", func(t *testing.T) {
-		srv, toc, _ := release(t, "egd\n", "/eg.darwin.arm64.Image")
+		srv, toc, _ := release(t, "egd", "/eg.darwin.arm64.Image")
 		cache := t.TempDir()
 
-		_, _, err := Released(t.Context(), srv.Client(), cache, srv.URL+"/eg.darwin.arm64.egiso")
+		_, _, err := egiso.Released(t.Context(), srv.Client(), cache, srv.URL+"/eg.darwin.arm64.egiso")
 		require.ErrorContains(t, err, "eg.darwin.arm64.Image")
 		require.NoFileExists(t, filepath.Join(cache, toc.Encoded(), "toc"))
 	})

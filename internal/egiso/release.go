@@ -1,4 +1,4 @@
-package runners
+package egiso
 
 import (
 	"context"
@@ -6,20 +6,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
-	"github.com/egdaemon/eg/internal/egiso"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/fsx"
 	"github.com/egdaemon/eg/internal/httpx"
 	"github.com/opencontainers/go-digest"
 )
-
-// ReleaseEgiso is where eg's latest release publishes the egiso of the default root container for this
-// host, beside the kernel (.Image) and initramfs (.initramfs) a machine boots it with, see
-// .eg/release/eg/egiso.
-var ReleaseEgiso = "https://github.com/egdaemon/eg/releases/latest/download/eg." + runtime.GOOS + "." + runtime.GOARCH + ".egiso"
 
 // Released returns the egiso published at location, pinned to the digest of its table of contents, and
 // the directory holding the kernel and initramfs published beside it, see egvm.OptionDirectory. Each is
@@ -32,11 +25,11 @@ func Released(ctx context.Context, c *http.Client, cache, location string) (uri 
 		at  = strings.TrimSuffix(location, ".egiso")
 	)
 
-	if sr, err = egiso.Remote(ctx, c, location); err != nil {
+	if sr, err = Remote(ctx, c, location); err != nil {
 		return "", "", err
 	}
 
-	if toc, err = egiso.Digest(sr); err != nil {
+	if toc, err = Digest(sr); err != nil {
 		return "", "", errorsx.Wrapf(err, "unable to read the table of contents of %s", location)
 	}
 

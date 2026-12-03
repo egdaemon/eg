@@ -82,24 +82,16 @@ func (t local) gpu() bool {
 // applies the changes they made.
 func (t local) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, hotswapbin *cmdopts.HotswapPath, session *cmdsession.ComputeSession, clidb *cmddb.CLIDB) (err error) {
 	var (
-		ws            workspaces.Context
-		repo          *git.Repository
-		rt            runners.T
-		environio     *os.File
-		containerfile string
-		b             runners.B = runners.BFn(t.podman)
-		uid                     = uuidx.FirstNonNil(session.Session, uuidx.NewV7())
+		ws        workspaces.Context
+		repo      *git.Repository
+		rt        runners.T
+		environio *os.File
+		b         = t.builder(tlsc.DefaultClient())
+		uid       = uuidx.FirstNonNil(session.Session, uuidx.NewV7())
 	)
 
-	if containerfile, err = t.containerfile(); err != nil {
-		return err
-	}
-
-	switch {
-	case t.Egiso != nil:
+	if t.Egiso != nil {
 		b = t.machine(tlsc.DefaultClient(), *t.Egiso)
-	case runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" && stringsx.Blank(containerfile):
-		b = t.machine(tlsc.DefaultClient(), "")
 	}
 
 	// register the run so tools (i.e. the vscode extension) can list it while it is running. local runs
@@ -376,33 +368,16 @@ func (t local) containerfile() (path string, err error) {
 }
 
 // machine prepares a machine booted from the egiso at uri, fetched through c, or when uri is empty, from
-// an egiso of the root container built with buildah, which runs only on linux; elsewhere the default root
-// container boots from the egiso eg's latest release publishes, see runners.Released.
+// the egiso of the root container, see rootegiso.
 func (t local) machine(c *http.Client, uri string) runners.BFn {
 	return func(ctx context.Context, ws workspaces.Context, _ uuidx.UUID, canonicaluri string, envb *envx.Builder) (_ runners.T, err error) {
 		var (
 			containers = userx.DefaultCacheDirectory("egvm", runners.ContainersVolume(canonicaluri))
-			// a machine runs the eg running the command, as a container does, when it runs the host's
-			// OS; otherwise its image's own.
-			mountegbin    = envx.Toggle(runners.MachineOptionNoop, runners.MachineOptionEGBin(errorsx.Must(exec.LookPath(os.Args[0]))), runtime.GOOS == "linux")
-			containerfile string
-			release       string
+			release    string
 		)
 
 		if stringsx.Blank(uri) {
-			if containerfile, err = t.containerfile(); err != nil {
-				return nil, err
-			}
-
-			switch {
-			case runtime.GOOS == "linux":
-				uri, err = runners.RootEgiso(ctx, userx.DefaultCacheDirectory("egiso"), t.Dir, filepath.Join(ws.RuntimeDir, "Containerfile"), containerfile, t.Arch)
-			case stringsx.Blank(containerfile):
-				uri, release, err = runners.Released(ctx, c, userx.DefaultCacheDirectory("egiso.release"), runners.ReleaseEgiso)
-			default:
-				err = errorsx.Errorf("building the egiso of %s needs buildah, which runs on linux; pass the egiso to boot with --egiso", containerfile)
-			}
-			if err != nil {
+			if uri, release, err = t.rootegiso(ctx, c, ws); err != nil {
 				return nil, err
 			}
 		}
@@ -447,7 +422,7 @@ func (t local) machine(c *http.Client, uri string) runners.BFn {
 		return runners.NewMachine(ctx, c, ws, uri, log.Writer(),
 			runners.MachineOptionVM(vmopts...),
 			runners.MachineOptionLocalGPGAgent(ctx, envb),
-			mountegbin,
+			machineegbin(),
 		)
 	}
 }

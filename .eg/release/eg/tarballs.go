@@ -21,10 +21,3 @@ func TarDarwin() string {
 func TarLinux(arch string) string {
 	return egtarball.Targz(Tar("linux", arch))
 }
-
-// Machine is the name, without an extension, of the machine macOS boots by default on arch: the egiso of the
-// default root container (.egiso), its kernel (.Image) and initramfs (.initramfs). Unlike the tarballs it names
-// no version, eg finds it in the latest release, see runners.ReleaseEgiso.
-func Machine(arch string) string {
-	return fmt.Sprintf("eg.darwin.%s", arch)
-}

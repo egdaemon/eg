@@ -38,7 +38,6 @@ func main() {
 		eggit.AutoClone,
 		shell.Op(
 			runtime.Newf("mkdir -p %s", dir),
-			runtime.New("apt-get update && apt-get install -y zstd").Privileged(),
 			// the eg of this commit, the packaged one predates the commands below.
 			runtime.Newf("go build -tags containers_image_openpgp,exclude_graphdriver_btrfs -o %s ./cmd/eg", egbin),
 			runtime.Newf("GOOS=linux GOARCH=%s CGO_ENABLED=0 go build -o %s/vminit ./internal/egvm/vminit", egarch.Host(), dir),

@@ -5,7 +5,6 @@ package compute
 import (
 	"context"
 	"net/http"
-	"runtime"
 
 	"github.com/egdaemon/eg/internal/egiso"
 	"github.com/egdaemon/eg/internal/envx"
@@ -19,7 +18,7 @@ import (
 
 // releaseegiso is where eg's latest release publishes the egiso of the default root container, beside the
 // kernel (.Image) and initramfs (.initramfs) a machine boots it with, see .eg/release/eg/egiso.
-var releaseegiso = "https://github.com/egdaemon/eg/releases/latest/download/eg.darwin." + runtime.GOARCH + ".egiso"
+const releaseegiso = "https://github.com/egdaemon/eg/releases/latest/download/eg.darwin.arm64.egiso"
 
 // builder runs the default root container in a machine, and a root container of the workload's own in
 // podman, since nothing on macOS can build an egiso of it.

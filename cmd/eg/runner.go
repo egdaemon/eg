@@ -65,6 +65,7 @@ type module struct {
 	ModuleDir  string   `name:"moduledir" help:"deprecated removed once infrastructure is updated" hidden:"true" default:"${vars_workload_directory}"`
 	RuntimeDir string   `name:"runtimedir" help:"runtime directory" hidden:"true" default:"${vars_eg_runtime_directory}"`
 	Isolate    string   `name:"isolate" help:"path of the Containerfile to build and run the module within, instead of within this container" hidden:"true" env:"${env_eg_compute_module_isolate}"`
+	Egiso      bool     `name:"isolate-egiso" help:"EXPERIMENTAL: isolate the module within a machine booted from an egiso of the isolating Containerfile, instead of a container" hidden:"true" env:"${env_eg_module_isolate_egiso}"`
 	Module     string   `arg:"" help:"name of the module to run"`
 	Args       []string `arg:"" optional:"" help:"arguments for the module, its os.Args[1:]"`
 }
@@ -294,6 +295,10 @@ func (t module) isolated(ctx context.Context, cc grpc.ClientConnInterface, uid, 
 		image      = stringsx.Join(".", eg.WorkingDirectory, strings.ReplaceAll(envx.String("workload", eg.EnvComputeWorkloadName), string(filepath.Separator), "."))
 	)
 
+	if t.Egiso {
+		return t.isolatedmachine(ctx, cc, image, containerfile)
+	}
+
 	log.Println("building the workload's container", image, containerfile)
 	if _, err = containers.Build(ctx, &c8s.BuildRequest{Name: image, Directory: t.Dir, Definition: containerfile}); err != nil {
 		return errorsx.Wrap(err, "unable to build the workload's containerfile")
@@ -310,6 +315,27 @@ func (t module) isolated(ctx context.Context, cc grpc.ClientConnInterface, uid, 
 	})
 
 	return errorsx.Wrap(err, "unable to run the workload's container")
+}
+
+// isolatedmachine builds the workload's Containerfile as the image and runs the module within a machine booted
+// from an egiso of it, through the machine proxy of the root module, the same as a module that runs a machine.
+func (t module) isolatedmachine(ctx context.Context, cc grpc.ClientConnInterface, image, containerfile string) (err error) {
+	var (
+		vms = machines.NewMachinesClient(cc)
+	)
+
+	log.Println("building the workload's machine", image, containerfile)
+	if _, err = vms.Build(ctx, &machines.BuildRequest{Name: image, Directory: t.Dir, Definition: containerfile}); err != nil {
+		return errorsx.Wrap(err, "unable to build the workload's containerfile")
+	}
+
+	_, err = vms.Module(ctx, &machines.ModuleRequest{
+		Image:   image,
+		Module:  filepath.Base(t.Module),
+		Options: []string{fmt.Sprintf("%s=%d", eg.EnvComputeModuleNestedLevel, envx.Int(0, eg.EnvComputeModuleNestedLevel)+1)},
+	})
+
+	return errorsx.Wrap(err, "unable to run the workload's machine")
 }
 
 func (t module) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, environsecret *cmdopts.EnvironSecret) (err error) {

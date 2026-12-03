@@ -296,7 +296,7 @@ type machineserver struct {
 
 // Build implements machines.MachinesServer. It builds the image name from the Containerfile definition with
 // buildah, as the container proxy builds a container: definition is relative to the working directory, and is
-// built in directory, else its own.
+// built in directory, else its own, within a workload's network, see PodmanWorkloadBuildOptions.
 func (t machineserver) Build(ctx context.Context, req *machines.BuildRequest) (_ *machines.BuildResponse, err error) {
 	var (
 		definition = req.Definition
@@ -306,7 +306,7 @@ func (t machineserver) Build(ctx context.Context, req *machines.BuildRequest) (_
 		definition = filepath.Join(t.ws.WorkingDir, definition)
 	}
 
-	if _, err = BuildImage(ctx, stringsx.First(req.Directory, filepath.Dir(definition)), definition, append([]string{"-t", req.Name}, req.Options...)...); err != nil {
+	if _, err = BuildImage(ctx, stringsx.First(req.Directory, filepath.Dir(definition)), definition, slices.Concat([]string{"-t", req.Name}, req.Options, PodmanWorkloadBuildOptions())...); err != nil {
 		return nil, err
 	}
 	return &machines.BuildResponse{}, nil

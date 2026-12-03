@@ -407,6 +407,21 @@ func TestNew(t *testing.T) {
 	})
 }
 
+func TestDigest(t *testing.T) {
+	blob, toc, _ := image(t)
+
+	t.Run("is the digest the archive was built with", func(t *testing.T) {
+		d, err := egiso.Digest(section(blob))
+		require.NoError(t, err)
+		require.Equal(t, toc, d)
+	})
+
+	t.Run("refuses what is not an egiso", func(t *testing.T) {
+		_, err := egiso.Digest(section(make([]byte, 1024)))
+		require.ErrorContains(t, err, "unable to open the egiso")
+	})
+}
+
 func TestOpen(t *testing.T) {
 	blob, toc, _ := image(t)
 	path := filepath.Join(t.TempDir(), "root.egiso")

@@ -25,6 +25,7 @@ import (
 	"github.com/egdaemon/eg/internal/egvm"
 	"github.com/egdaemon/eg/internal/envx"
 	"github.com/egdaemon/eg/internal/errorsx"
+	"github.com/egdaemon/eg/internal/fsx"
 	"github.com/egdaemon/eg/internal/gitx"
 	"github.com/egdaemon/eg/internal/md5x"
 	"github.com/egdaemon/eg/internal/podmanx"
@@ -68,7 +69,7 @@ type local struct {
 	ContainerArgs    []string `name:"cargs" help:"list of command line arguments to pass to the root container" hidden:"true"`
 	Secrets          []string `name:"secret" help:"List of secret URIs to use. Examples: chachasm://passphrase@/path/to/file, gcpsm://project-id/secret-name/version, awssm://secret-name?region=us-east-1"`
 	Profile          string   `name:"profile" help:"enable profiling of module runs (cpu,heap,mem,allocs,block)" enum:"cpu,heap,mem,allocs,block," default:""`
-	Egiso            *string  `name:"egiso" help:"EXPERIMENTAL: run in a machine booted from the egiso at this path or https URL, with the digest of its table of contents as its fragment, built from the default root container with buildah when empty, on linux" hidden:"true"`
+	Egiso            *string  `name:"egiso" help:"EXPERIMENTAL: run in a machine booted from the egiso at this path or https URL, with the digest of its table of contents as its fragment, built from the root container with buildah when empty, on linux; on macOS, where it is the default for the default root container, the one eg's latest release publishes" hidden:"true"`
 	Name             string   `arg:"" name:"module" help:"name of the workload to run, i.e. the folder name within workload directory" default:"" predictor:"eg.workload"`
 }
 
@@ -81,16 +82,24 @@ func (t local) gpu() bool {
 // applies the changes they made.
 func (t local) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, hotswapbin *cmdopts.HotswapPath, session *cmdsession.ComputeSession, clidb *cmddb.CLIDB) (err error) {
 	var (
-		ws        workspaces.Context
-		repo      *git.Repository
-		rt        runners.T
-		environio *os.File
-		b         runners.B = runners.BFn(t.podman)
-		uid                 = uuidx.FirstNonNil(session.Session, uuidx.NewV7())
+		ws            workspaces.Context
+		repo          *git.Repository
+		rt            runners.T
+		environio     *os.File
+		containerfile string
+		b             runners.B = runners.BFn(t.podman)
+		uid                     = uuidx.FirstNonNil(session.Session, uuidx.NewV7())
 	)
 
-	if t.Egiso != nil {
+	if containerfile, err = t.containerfile(); err != nil {
+		return err
+	}
+
+	switch {
+	case t.Egiso != nil:
 		b = t.machine(tlsc.DefaultClient(), *t.Egiso)
+	case runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" && stringsx.Blank(containerfile):
+		b = t.machine(tlsc.DefaultClient(), "")
 	}
 
 	// register the run so tools (i.e. the vscode extension) can list it while it is running. local runs
@@ -360,39 +369,40 @@ func (t local) podman(ctx context.Context, ws workspaces.Context, uid uuidx.UUID
 	return container{ctx: pctx, ws: ws, uid: uid, agent: ragent, image: imagename}, nil
 }
 
-// rootegiso builds an egiso of the root container, written to path, with buildah. the root container is
-// the default unless src is not blank, then it is the containerfile at src. buildah runs only on linux, so
-// elsewhere a machine needs the egiso it boots from.
-func rootegiso(ctx context.Context, dir, path, src, arch string) (_ string, err error) {
-	if runtime.GOOS != "linux" {
-		return "", errorsx.Errorf("building the root egiso needs buildah, which runs on linux; pass the egiso to boot with --egiso")
-	}
-
-	if err = eg.PrepareRootContainer(path, src); err != nil {
-		return "", errorsx.Wrapf(err, "preparing root container failed: %s", path)
-	}
-
-	return runners.BuildEgiso(ctx, userx.DefaultCacheDirectory("egiso"), dir, path, "--build-arg", envx.Format(eg.EnvBuildCommit, cmdopts.BuildCommit()), "--platform", podmanx.AutoPlatform(arch))
+// containerfile is the Containerfile of the workload's root container, blank for the default root container.
+func (t local) containerfile() (path string, err error) {
+	path, _, err = runners.LocateContainerfile(t.Dir, filepath.Join(t.Dir, t.ModuleDir), filepath.Join(t.Dir, t.ModuleDir, t.Name), t.Containerfile, t.Name, t.DefaultModule)
+	return path, err
 }
 
-// machine prepares a machine booted from the egiso at uri, fetched through c, or from one of the
-// default root container when uri is empty.
+// machine prepares a machine booted from the egiso at uri, fetched through c, or when uri is empty, from
+// an egiso of the root container built with buildah, which runs only on linux; elsewhere the default root
+// container boots from the egiso eg's latest release publishes, see runners.Released.
 func (t local) machine(c *http.Client, uri string) runners.BFn {
 	return func(ctx context.Context, ws workspaces.Context, _ uuidx.UUID, canonicaluri string, envb *envx.Builder) (_ runners.T, err error) {
 		var (
 			containers = userx.DefaultCacheDirectory("egvm", runners.ContainersVolume(canonicaluri))
 			// a machine runs the eg running the command, as a container does, when it runs the host's
 			// OS; otherwise its image's own.
-			mountegbin = envx.Toggle(runners.MachineOptionNoop, runners.MachineOptionEGBin(errorsx.Must(exec.LookPath(os.Args[0]))), runtime.GOOS == "linux")
+			mountegbin    = envx.Toggle(runners.MachineOptionNoop, runners.MachineOptionEGBin(errorsx.Must(exec.LookPath(os.Args[0]))), runtime.GOOS == "linux")
+			containerfile string
+			release       string
 		)
 
 		if stringsx.Blank(uri) {
-			containerfile, _, err := runners.LocateContainerfile(t.Dir, filepath.Join(t.Dir, t.ModuleDir), filepath.Join(t.Dir, t.ModuleDir, t.Name), t.Containerfile, t.Name, t.DefaultModule)
-			if err != nil {
+			if containerfile, err = t.containerfile(); err != nil {
 				return nil, err
 			}
 
-			if uri, err = rootegiso(ctx, t.Dir, filepath.Join(ws.RuntimeDir, "Containerfile"), containerfile, t.Arch); err != nil {
+			switch {
+			case runtime.GOOS == "linux":
+				uri, err = runners.RootEgiso(ctx, userx.DefaultCacheDirectory("egiso"), t.Dir, filepath.Join(ws.RuntimeDir, "Containerfile"), containerfile, t.Arch)
+			case stringsx.Blank(containerfile):
+				uri, release, err = runners.Released(ctx, c, userx.DefaultCacheDirectory("egiso.release"), runners.ReleaseEgiso)
+			default:
+				err = errorsx.Errorf("building the egiso of %s needs buildah, which runs on linux; pass the egiso to boot with --egiso", containerfile)
+			}
+			if err != nil {
 				return nil, err
 			}
 		}
@@ -416,6 +426,11 @@ func (t local) machine(c *http.Client, uri string) runners.BFn {
 			egvm.OptionMemory(uint64(t.RuntimeResources.Memory)),
 			egvm.OptionMountReadOnly(filepath.Join(ws.Root, ws.BuildDir, ws.Module, eg.ModuleDir), eg.DefaultMountRoot(eg.RuntimeDirectory, ws.Module, eg.ModuleDir)),
 			egvm.OptionMountVolume(containers, "/var/lib/containers"),
+		}
+
+		// a kernel of the user's own in egvm.Directory wins over the release's.
+		if stringsx.Present(release) && !fsx.FileExists(filepath.Join(egvm.Directory(), "Image")) {
+			vmopts = append(vmopts, egvm.OptionDirectory(release))
 		}
 
 		// mode, user, and group of the mount are not honored yet.

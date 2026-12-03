@@ -162,6 +162,19 @@ func New(sr *io.SectionReader, toc digest.Digest) (_ *Archive, err error) {
 	return a, nil
 }
 
+// Digest returns the digest of the table of contents of the egiso in sr, which New pins it to. Nothing
+// vouches for it but where sr came from.
+func Digest(sr *io.SectionReader) (_ digest.Digest, err error) {
+	var (
+		r *estargz.Reader
+	)
+
+	if r, err = estargz.Open(sr, estargz.WithDecompressors(new(zstdchunked.Decompressor))); err != nil {
+		return "", errorsx.Wrap(err, "unable to open the egiso")
+	}
+	return r.TOCDigest(), nil
+}
+
 // zstdchunks compresses an egiso's chunks as zstd frames, each declaring a window of one chunk, as no
 // frame holds more: a decoder buffers twice the window its frame declares, where zstdchunked's own
 // frames declare 8 MiB.

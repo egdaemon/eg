@@ -12,11 +12,15 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/egdaemon/eg"
+	"github.com/egdaemon/eg/internal/buildinfo"
 	"github.com/egdaemon/eg/internal/egiso"
+	"github.com/egdaemon/eg/internal/envx"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/execx"
 	"github.com/egdaemon/eg/internal/fsx"
 	"github.com/egdaemon/eg/internal/iterx"
+	"github.com/egdaemon/eg/internal/podmanx"
 	"github.com/egdaemon/eg/internal/tarx"
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -33,6 +37,16 @@ func BuildEgiso(ctx context.Context, cache, dir, path string, options ...string)
 		return "", err
 	}
 	return ImageEgiso(ctx, cache, image)
+}
+
+// RootEgiso builds an egiso of the root container for arch, its Containerfile written to path, as BuildEgiso
+// does: the default root container unless src is not blank, then the Containerfile at src.
+func RootEgiso(ctx context.Context, cache, dir, path, src, arch string) (_ string, err error) {
+	if err = eg.PrepareRootContainer(path, src); err != nil {
+		return "", errorsx.Wrapf(err, "preparing root container failed: %s", path)
+	}
+
+	return BuildEgiso(ctx, cache, dir, path, append([]string{"--build-arg", envx.Format(eg.EnvBuildCommit, buildinfo.Commit()), "--platform", podmanx.AutoPlatform(arch)}, PodmanWorkloadBuildOptions()...)...)
 }
 
 // BuildImage builds the Containerfile at path, in the context dir, with buildah, and returns the image's id.

@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/egdaemon/eg/internal/errorsx"
+	nfs "github.com/egdaemon/go-nfs"
+	nfsfile "github.com/egdaemon/go-nfs/file"
+	nfshelper "github.com/egdaemon/go-nfs/helpers"
 	"github.com/go-git/go-billy/v5"
-	nfs "github.com/willscott/go-nfs"
-	nfsfile "github.com/willscott/go-nfs/file"
-	nfshelper "github.com/willscott/go-nfs/helpers"
 )
 
 // NFSOption configures ServeNFS.
@@ -24,7 +24,8 @@ type NFSOption func(*nfsfs)
 // NFSOptionAccounts reports a file as owned by the ids that users and groups give the names of its
 // owners, for a client that is the machine the root belongs to, rather than by the host user. An
 // owner they do not name is reported as nobody. Changing a file's owner to an id they name changes
-// it in the upper.
+// it in the upper, and a file a call creates belongs to the ids its credential names, as a file a
+// process creates over FUSE belongs to it.
 func NFSOptionAccounts(users []Account, groups []Account) NFSOption {
 	return func(t *nfsfs) {
 		t.users, t.groups = newids(users), newids(groups)
@@ -135,10 +136,25 @@ func (t nfsfs) Rename(from string, to string) error {
 	return t.sys.upper.Rename(clean(from), clean(to))
 }
 
-// Link makes link another name of the file at path. Only FUSE calls it: go-nfs links only through a
-// filesystem that also makes devices, fifos and sockets.
+// Link makes link another name of the file at path.
 func (t nfsfs) Link(path string, link string) error {
 	return t.sys.upper.Link(clean(path), clean(link))
+}
+
+// Mknod refuses devices, as the upper holds none. go-nfs links only through a filesystem that also
+// makes devices, fifos and sockets.
+func (t nfsfs) Mknod(name string, mode uint32, major uint32, minor uint32) error {
+	return &fs.PathError{Op: "mknod", Path: name, Err: syscall.EOPNOTSUPP}
+}
+
+// Mkfifo refuses fifos, as the upper holds none.
+func (t nfsfs) Mkfifo(name string, mode uint32) error {
+	return &fs.PathError{Op: "mkfifo", Path: name, Err: syscall.EOPNOTSUPP}
+}
+
+// Socket refuses sockets, as the upper holds none.
+func (t nfsfs) Socket(name string) error {
+	return &fs.PathError{Op: "socket", Path: name, Err: syscall.EOPNOTSUPP}
 }
 
 func (t nfsfs) Remove(name string) error {

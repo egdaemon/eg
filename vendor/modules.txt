@@ -592,6 +592,11 @@ github.com/egdaemon/gdx/internal/langx
 github.com/egdaemon/gdx/konggdx
 github.com/egdaemon/gdx/konggdx/cmdopts
 github.com/egdaemon/gdx/konggdx/userx
+# github.com/egdaemon/go-nfs v0.0.5-0.20261204165052-d3098ae29256
+## explicit; go 1.25.0
+github.com/egdaemon/go-nfs
+github.com/egdaemon/go-nfs/file
+github.com/egdaemon/go-nfs/helpers
 # github.com/egdaemon/sh/v3 v3.14.1-0.20261103040545-e33e887fd27a
 ## explicit; go 1.26.0
 github.com/egdaemon/sh/v3/expand
@@ -655,7 +660,7 @@ github.com/go-git/gcfg/v2
 github.com/go-git/gcfg/v2/scanner
 github.com/go-git/gcfg/v2/token
 github.com/go-git/gcfg/v2/types
-# github.com/go-git/go-billy/v5 v5.9.1
+# github.com/go-git/go-billy/v5 v5.9.2
 ## explicit; go 1.25.0
 github.com/go-git/go-billy/v5
 # github.com/go-git/go-billy/v6 v6.0.0-beta.1
@@ -1836,12 +1841,7 @@ github.com/whyrusleeping/go-keyspace
 ## explicit; go 1.17
 github.com/willabides/kongplete
 github.com/willabides/kongplete/internal/positionalpredictor
-# github.com/willscott/go-nfs v0.0.4
-## explicit; go 1.19
-github.com/willscott/go-nfs
-github.com/willscott/go-nfs/file
-github.com/willscott/go-nfs/helpers
-# github.com/willscott/go-nfs-client v0.0.0-20240104095149-b44639837b00
+# github.com/willscott/go-nfs-client v0.0.0-20261119163802-435f28074572
 ## explicit; go 1.19
 github.com/willscott/go-nfs-client/nfs/rpc
 github.com/willscott/go-nfs-client/nfs/util

@@ -9,7 +9,7 @@ import (
 	"os"
 
 	"github.com/egdaemon/eg/cmd/cmdopts"
-	"github.com/egdaemon/eg/internal/ttyx"
+	"github.com/egdaemon/eg/egttyx"
 	"github.com/egdaemon/eg/secrets"
 )
 
@@ -103,10 +103,10 @@ func (t CmdCreate) Run(gctx *cmdopts.Global) error {
 		return nil
 	}
 
-	ttyx.SetPath(t.TTY)
+	egttyx.SetPath(t.TTY)
 
 	// nothing is read when stdin is a terminal, the user is going to type.
-	piped := ttyx.Read(gctx.Context)
+	piped := egttyx.Read(gctx.Context)
 	defer piped.Close()
 	content, err := io.ReadAll(piped)
 	if err != nil {
@@ -114,7 +114,7 @@ func (t CmdCreate) Run(gctx *cmdopts.Global) error {
 	}
 
 	// with a terminal the user gets to edit what was piped, without one the piped content is the secret.
-	if ttyx.Available() {
+	if egttyx.Available() {
 		fbuf, err := os.CreateTemp("", "eg.secret.*")
 		if err != nil {
 			return fmt.Errorf("failed to create temp file: %w", err)

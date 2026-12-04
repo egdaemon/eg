@@ -1,4 +1,4 @@
-package ttyx
+package egttyx
 
 import "golang.org/x/sys/unix"
 

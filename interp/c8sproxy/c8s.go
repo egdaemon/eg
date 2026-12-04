@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/egdaemon/eg"
+	"github.com/egdaemon/eg/egttyx"
 	"github.com/egdaemon/eg/internal/debugx"
 	"github.com/egdaemon/eg/internal/envx"
 	"github.com/egdaemon/eg/internal/errorsx"
@@ -26,7 +27,6 @@ import (
 	"github.com/egdaemon/eg/internal/slicesx"
 	"github.com/egdaemon/eg/internal/stringsx"
 	"github.com/egdaemon/eg/internal/termx"
-	"github.com/egdaemon/eg/internal/ttyx"
 	"github.com/moby/moby/api/types/container"
 	"go.podman.io/podman/v6/pkg/api/handlers"
 	"go.podman.io/podman/v6/pkg/bindings"
@@ -270,8 +270,8 @@ func execAttach(ctx context.Context, sessionID string, stdin io.Reader, stdout i
 	needTTY := ok && outOk && xterm.IsTerminal(int(file.Fd()))
 	if needTTY {
 		// output processing stays on: anything else writing to the terminal while the module is attached, e.g.) another
-		// command or the log, still returns to the first column. see ttyx.Raw.
-		restore, err := ttyx.Raw(file)
+		// command or the log, still returns to the first column. see egttyx.Raw.
+		restore, err := egttyx.Raw(file)
 		if err != nil {
 			return err
 		}

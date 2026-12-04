@@ -8,9 +8,9 @@ import (
 	"os"
 
 	"github.com/egdaemon/eg/cmd/cmdopts"
+	"github.com/egdaemon/eg/egttyx"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/iox"
-	"github.com/egdaemon/eg/internal/ttyx"
 	"github.com/egdaemon/eg/secrets"
 )
 
@@ -38,7 +38,7 @@ func (t CmdEdit) Run(gctx *cmdopts.Global) error {
 	}
 
 	// nothing is read when stdin is a terminal, the user is going to type.
-	piped := ttyx.Read(gctx.Context)
+	piped := egttyx.Read(gctx.Context)
 	defer piped.Close()
 	if _, err = io.Copy(fbuf, iox.SpacerFrom(tail.Last(), piped)); err != nil {
 		return fmt.Errorf("failed to read stdin: %w", err)

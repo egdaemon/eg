@@ -33,7 +33,8 @@ func main() {
 		eggithub.DraftClean(0),
 		// every workload drafts into the same release, create it once up front so they don't race to create it.
 		eggithub.Draft(),
-		// macosx has no cloud vms, a github runner builds the brew keg of this commit into the draft.
+		// macosx has no cloud vms, a github runner builds the brew keg of this commit into the release. promote
+		// does not wait on it while the runner is new, it uploads to the release once published too.
 		shell.Op(shell.Env().EnvironFrom(eggithub.Env()...).Newf("gh workflow run release.macos.yml --ref main -f commit=%s", eggit.EnvCommit().Hash.String()).Attempts(3)),
 		uploads.Run(egpool.Slice(
 			"eg compute upload --no-follow --ttl=3h --arch=arm64 --cores=3 --memory=3g release/eg/targz",
@@ -47,8 +48,6 @@ func main() {
 			eggithub.Promote(
 				egtarball.Name(egrel.TarLinux("amd64")),
 				egtarball.Name(egrel.TarLinux("arm64")),
-				egtarball.Name(egrel.TarDarwin()),
-				"eg.rb",
 				"egd-*.pkg.tar.*",
 				"eg_*_amd64.deb",
 				"egcoreutils_*_amd64.deb",

@@ -39,7 +39,8 @@ func main() {
 		// the eg of this commit, the packaged one predates the commands below.
 		eggolang.New().Bin(dir).Timeout(egenv.TTL()).AutoInstall(),
 		shell.Op(
-			runtime.Newf("GOOS=linux GOARCH=%s CGO_ENABLED=0 go build -o %s/vminit ./internal/egvm/vminit", egarch.Host(), dir),
+			// vminit is the initramfs's init, which has no libc; AutoInstall's vminit links against it.
+			runtime.Environ("CGO_ENABLED", "0").Newf("go build -o %s ./internal/egvm/vminit", filepath.Join(dir, "vminit")),
 			// linux-image-virtual depends on the release's current kernel; its unsigned image is the EFI zboot
 			// image the signed one wraps.
 			runtime.Newf(`release=$(apt-cache depends linux-image-virtual | sed -n 's/.*Depends: linux-image-//p') && cd %[1]s && apt-get download linux-image-unsigned-$release linux-modules-$release && for deb in *.deb; do dpkg-deb -x $deb %[2]s; done`, dir, kernel),

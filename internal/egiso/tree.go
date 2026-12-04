@@ -253,7 +253,7 @@ func synthetic(name string) fs.FileInfo    { return syntheticinfo(name) }
 func (t syntheticinfo) Name() string       { return string(t) }
 func (t syntheticinfo) Size() int64        { return 0 }
 func (t syntheticinfo) Mode() fs.FileMode  { return fs.ModeDir | 0755 }
-func (t syntheticinfo) ModTime() time.Time { return time.Time{} }
+func (t syntheticinfo) ModTime() time.Time { return time.Unix(0, 0) }
 func (t syntheticinfo) IsDir() bool        { return true }
 func (t syntheticinfo) Sys() any           { return syntheticsys{} }
 

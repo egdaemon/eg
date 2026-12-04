@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/containerd/stargz-snapshotter/estargz"
 	"github.com/containerd/stargz-snapshotter/estargz/zstdchunked"
@@ -310,7 +311,7 @@ func (t *Archive) stat(op string, name string, follow bool) (fs.FileInfo, error)
 	if err != nil {
 		return nil, err
 	}
-	return info{FileInfo: e.Stat(), name: path.Base(name)}, nil
+	return describe(e, path.Base(name)), nil
 }
 
 // entries lists a directory's children. A hardlink is described by the file it links to, under its
@@ -323,7 +324,7 @@ func (t *Archive) entries(dir *estargz.TOCEntry) (entries []fs.DirEntry) {
 		if resolved, ok := t.r.Lookup(child.Name); ok {
 			child = resolved
 		}
-		entries = append(entries, fs.FileInfoToDirEntry(info{FileInfo: child.Stat(), name: base}))
+		entries = append(entries, fs.FileInfoToDirEntry(describe(child, base)))
 		return true
 	})
 
@@ -412,6 +413,24 @@ func (t info) Name() string {
 	return t.name
 }
 
+// entryinfo describes an entry of the archive under the name it was opened with.
+type entryinfo struct {
+	info
+}
+
+func describe(e *estargz.TOCEntry, name string) entryinfo {
+	return entryinfo{info: info{FileInfo: e.Stat(), name: name}}
+}
+
+// ModTime is the Unix epoch for an entry estargz records no time for: it omits the epoch, and
+// reports the omission as the zero time, which NFS and FUSE can not represent.
+func (t entryinfo) ModTime() time.Time {
+	if mtime := t.FileInfo.ModTime(); !mtime.IsZero() {
+		return mtime
+	}
+	return time.Unix(0, 0)
+}
+
 type file struct {
 	archive *Archive
 	name    string
@@ -426,7 +445,7 @@ type file struct {
 }
 
 func (t *file) Stat() (fs.FileInfo, error) {
-	return info{FileInfo: t.e.Stat(), name: path.Base(t.name)}, nil
+	return describe(t.e, path.Base(t.name)), nil
 }
 
 func (t *file) Close() error {

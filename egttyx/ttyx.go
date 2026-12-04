@@ -1,6 +1,6 @@
-// Package ttyx separates what is piped into the process from the terminal the user types on, for commands
+// Package egttyx separates what is piped into the process from the terminal the user types on, for commands
 // that consume stdin as data and still need to hand the user an interactive program, e.g.) an editor.
-package ttyx
+package egttyx
 
 import (
 	"context"

@@ -15,9 +15,9 @@ import (
 	"github.com/egdaemon/eg/cmd/migrations"
 	egcompute "github.com/egdaemon/eg/compute"
 	"github.com/egdaemon/eg/computesess"
+	"github.com/egdaemon/eg/egttyx"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/timex"
-	"github.com/egdaemon/eg/internal/ttyx"
 	"github.com/egdaemon/eg/jsonx"
 )
 
@@ -84,7 +84,7 @@ func (t sessionsPTYCmd) Run(gctx *cmdopts.Global) (err error) {
 	}
 
 	// the attach outlives the lookup, the database is not held while it lasts.
-	return ttyx.Attach(gctx.Context, socket)
+	return egttyx.Attach(gctx.Context, socket)
 }
 
 // socket finds the terminal of the session, waiting for it when asked to.

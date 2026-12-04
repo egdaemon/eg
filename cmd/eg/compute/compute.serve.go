@@ -17,6 +17,7 @@ import (
 	"github.com/egdaemon/eg"
 	"github.com/egdaemon/eg/cmd/cmdopts"
 	"github.com/egdaemon/eg/compile"
+	"github.com/egdaemon/eg/egttyx"
 	"github.com/egdaemon/eg/internal/debugx"
 	"github.com/egdaemon/eg/internal/envx"
 	"github.com/egdaemon/eg/internal/errorsx"
@@ -25,7 +26,6 @@ import (
 	"github.com/egdaemon/eg/internal/podmanx"
 	"github.com/egdaemon/eg/internal/stringsx"
 	"github.com/egdaemon/eg/internal/termx"
-	"github.com/egdaemon/eg/internal/ttyx"
 	"github.com/egdaemon/eg/internal/userx"
 	"github.com/egdaemon/eg/internal/uuidx"
 	"github.com/egdaemon/eg/internal/wasix"
@@ -80,10 +80,10 @@ func (t serve) Run(gctx *cmdopts.Global, hotswapbin *cmdopts.HotswapPath, sessio
 	)
 
 	// run from a terminal the workload is given that terminal. otherwise, i.e. run headless by an editor, eg owns a pseudo terminal
-	// that outlives whoever is looking at it: clients attach to it with `eg compute sessions pty`, see ttyx.Host.
-	var pty *ttyx.Host
+	// that outlives whoever is looking at it: clients attach to it with `eg compute sessions pty`, see egttyx.Host.
+	var pty *egttyx.Host
 	if t.TTY && !termx.IsTTY(os.Stdin, os.Stdout) {
-		if pty, err = ttyx.NewHost(gctx.Context, ttyx.SocketPath(uid.String()), os.Stdout); err != nil {
+		if pty, err = egttyx.NewHost(gctx.Context, egttyx.SocketPath(uid.String()), os.Stdout); err != nil {
 			return errorsx.Wrap(err, "--tty requires stdin and stdout to be a terminal, or a pseudo terminal eg can host")
 		}
 		defer pty.Close()
@@ -206,7 +206,7 @@ func (t serve) Run(gctx *cmdopts.Global, hotswapbin *cmdopts.HotswapPath, sessio
 
 // podman prepares the container the served module runs in, built from the workload's Containerfile. pty is the terminal eg hosts for
 // the module, nil when it is given the terminal eg was run from, or none.
-func (t serve) podman(ctx context.Context, ws workspaces.Context, uid uuidx.UUID, canonicaluri string, envb *envx.Builder, pty *ttyx.Host) (_ runners.T, err error) {
+func (t serve) podman(ctx context.Context, ws workspaces.Context, uid uuidx.UUID, canonicaluri string, envb *envx.Builder, pty *egttyx.Host) (_ runners.T, err error) {
 	var (
 		homedir     = userx.HomeDirectoryOrDefault("/root")
 		environpath = filepath.Join(ws.RuntimeDir, eg.EnvironFile)

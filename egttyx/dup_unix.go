@@ -1,6 +1,6 @@
 //go:build unix
 
-package ttyx
+package egttyx
 
 import (
 	"os"

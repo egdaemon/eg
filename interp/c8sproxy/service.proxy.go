@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/egdaemon/eg"
+	"github.com/egdaemon/eg/egttyx"
 	"github.com/egdaemon/eg/internal/debugx"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/execx"
@@ -19,7 +20,6 @@ import (
 	"github.com/egdaemon/eg/internal/slicesx"
 	"github.com/egdaemon/eg/internal/stringsx"
 	"github.com/egdaemon/eg/internal/termx"
-	"github.com/egdaemon/eg/internal/ttyx"
 	"github.com/egdaemon/eg/interp/c8s"
 	"github.com/egdaemon/eg/workspaces"
 	"golang.org/x/exp/slices"
@@ -47,8 +47,8 @@ func ServiceProxyOptionBuildOptions(v ...string) ServiceProxyOption {
 	}
 }
 
-// ServiceProxyOptionMux shares the terminal between the modules run by the service, see ttyx.Mux.
-func ServiceProxyOptionMux(m *ttyx.Mux) ServiceProxyOption {
+// ServiceProxyOptionMux shares the terminal between the modules run by the service, see egttyx.Mux.
+func ServiceProxyOptionMux(m *egttyx.Mux) ServiceProxyOption {
 	return func(ps *ProxyService) {
 		ps.mux = m
 	}
@@ -76,7 +76,7 @@ type ProxyService struct {
 	cmdenv        []string
 	containeropts []string
 	buildopts     []string
-	mux           *ttyx.Mux
+	mux           *egttyx.Mux
 }
 
 func (t *ProxyService) Bind(host grpc.ServiceRegistrar) {
@@ -94,7 +94,7 @@ func (t *ProxyService) prepcmd(cmd *exec.Cmd) *exec.Cmd {
 
 // prepmodule is prepcmd for a module's container given the terminal of session. when there is a terminal the module is attached
 // to it, the module's container needs the files themselves to be given one too (see moduleExec), not the log's writer.
-func (t *ProxyService) prepmodule(session *ttyx.Session) func(cmd *exec.Cmd) *exec.Cmd {
+func (t *ProxyService) prepmodule(session *egttyx.Session) func(cmd *exec.Cmd) *exec.Cmd {
 	return func(cmd *exec.Cmd) *exec.Cmd {
 		cmd = t.prepcmd(cmd)
 		cmd.Stdin = session.Stdin()

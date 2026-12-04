@@ -23,6 +23,7 @@ import (
 	"github.com/egdaemon/eg"
 	"github.com/egdaemon/eg/cmd/cmdopts"
 	"github.com/egdaemon/eg/cmd/eg/daemons"
+	"github.com/egdaemon/eg/egttyx"
 	"github.com/egdaemon/eg/internal/bytesx"
 	"github.com/egdaemon/eg/internal/debugx"
 	"github.com/egdaemon/eg/internal/egvm"
@@ -36,7 +37,6 @@ import (
 	"github.com/egdaemon/eg/internal/podmanx"
 	"github.com/egdaemon/eg/internal/runtimex"
 	"github.com/egdaemon/eg/internal/stringsx"
-	"github.com/egdaemon/eg/internal/ttyx"
 	"github.com/egdaemon/eg/internal/userx"
 	"github.com/egdaemon/eg/internal/uuidx"
 	"github.com/egdaemon/eg/interp"
@@ -389,8 +389,8 @@ func (t module) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, environsecret
 		return errorsx.Wrap(err, "unable to generate environ token")
 	}
 
-	// the commands and modules of this module share its terminal, each is given one of its own. see ttyx.Mux.
-	mux := ttyx.NewMux(gctx.Context)
+	// the commands and modules of this module share its terminal, each is given one of its own. see egttyx.Mux.
+	mux := egttyx.NewMux(gctx.Context)
 	defer func() { errorsx.Log(errorsx.Wrap(mux.Close(), "unable to restore the terminal")) }()
 
 	// must happen before the module starts anything, i.e.) bindfs, so the root cgroup is left empty and

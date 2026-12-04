@@ -1,4 +1,4 @@
-package ttyx
+package egttyx
 
 import (
 	"context"
@@ -7,7 +7,6 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"sync"
 
 	xterm "golang.org/x/term"
 )
@@ -27,7 +26,7 @@ func attach(ctx context.Context, path string, in, out *os.File) error {
 		return ErrNoTerminal
 	}
 
-	conn, err := net.Dial("unix", path)
+	conn, err := Dial(ctx, path)
 	if err != nil {
 		return err
 	}
@@ -39,16 +38,9 @@ func attach(ctx context.Context, path string, in, out *os.File) error {
 	}
 	defer restore()
 
-	var wmu sync.Mutex // the key presses and the size share the connection.
-	send := func(kind byte, payload []byte) error {
-		wmu.Lock()
-		defer wmu.Unlock()
-		return writeFrame(conn, kind, payload)
-	}
-
 	size := func() {
 		if cols, rows, err := xterm.GetSize(int(in.Fd())); err == nil && rows > 0 && cols > 0 {
-			_ = send(frameResize, encodeSize(uint16(rows), uint16(cols)))
+			_ = conn.Resize(uint16(rows), uint16(cols))
 		}
 	}
 
@@ -80,34 +72,13 @@ func attach(ctx context.Context, path string, in, out *os.File) error {
 	}
 
 	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, err := in.Read(buf)
-			if n > 0 {
-				if send(frameData, append([]byte(nil), buf[:n]...)) != nil {
-					return
-				}
-			}
-			if err != nil {
-				return
-			}
-		}
+		// key presses are copied as they come, a write failing means the host is gone.
+		_, _ = io.Copy(conn, in)
 	}()
 
-	for {
-		kind, payload, err := readFrame(conn)
-		if err != nil {
-			if ctx.Err() != nil || errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) {
-				return nil
-			}
-
-			return err
-		}
-
-		if kind == frameData {
-			if _, err = out.Write(payload); err != nil {
-				return err
-			}
-		}
+	if _, err = io.Copy(out, conn); err != nil && (ctx.Err() != nil || errors.Is(err, net.ErrClosed)) {
+		return nil
 	}
+
+	return err
 }

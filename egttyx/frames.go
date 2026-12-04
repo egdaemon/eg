@@ -1,4 +1,4 @@
-package ttyx
+package egttyx
 
 import (
 	"encoding/binary"

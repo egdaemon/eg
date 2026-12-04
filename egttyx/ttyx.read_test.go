@@ -1,6 +1,6 @@
 //go:build linux
 
-package ttyx
+package egttyx
 
 import (
 	"context"

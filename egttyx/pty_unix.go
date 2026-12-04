@@ -1,6 +1,6 @@
 //go:build linux || darwin
 
-package ttyx
+package egttyx
 
 import (
 	"os"

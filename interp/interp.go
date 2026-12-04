@@ -16,6 +16,7 @@ import (
 
 	"github.com/davecgh/go-spew/spew"
 	"github.com/egdaemon/eg"
+	"github.com/egdaemon/eg/egttyx"
 	"github.com/egdaemon/eg/internal/debugx"
 	"github.com/egdaemon/eg/internal/envx"
 	"github.com/egdaemon/eg/internal/errorsx"
@@ -24,7 +25,6 @@ import (
 	"github.com/egdaemon/eg/internal/langx"
 	"github.com/egdaemon/eg/internal/md5x"
 	"github.com/egdaemon/eg/internal/termx"
-	"github.com/egdaemon/eg/internal/ttyx"
 	"github.com/egdaemon/eg/internal/uuidx"
 	"github.com/egdaemon/eg/internal/wasix"
 	"github.com/egdaemon/eg/interp/c8s"
@@ -69,8 +69,8 @@ func OptionRoot(root experimentalsys.FS) Option {
 	}
 }
 
-// OptionMux shares the terminal between the commands the module runs, see ttyx.Mux.
-func OptionMux(m *ttyx.Mux) Option {
+// OptionMux shares the terminal between the commands the module runs, see egttyx.Mux.
+func OptionMux(m *egttyx.Mux) Option {
 	return func(r *runner) {
 		r.mux = m
 	}
@@ -261,7 +261,7 @@ type runner struct {
 	// repocache is the root directory repositories are mirrored in, blank disables caching.
 	repocache string
 	// mux shares the terminal between the commands of the module, nil when there is none.
-	mux *ttyx.Mux
+	mux *egttyx.Mux
 	// remap maps the paths of the module to the host, see OptionRemap.
 	remap func(string) string
 	// args are the arguments of the module, see OptionArgs.

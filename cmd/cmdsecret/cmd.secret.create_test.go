@@ -13,7 +13,7 @@ import (
 	"github.com/egdaemon/eg"
 	"github.com/egdaemon/eg/cmd/cmdsecret"
 	cmdtestx "github.com/egdaemon/eg/cmd/cmdtestx/v2"
-	"github.com/egdaemon/eg/internal/ttyx"
+	"github.com/egdaemon/eg/egttyx"
 	"github.com/egdaemon/eg/secrets"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
@@ -171,8 +171,8 @@ func TestSecretCreateInput(t *testing.T) {
 					ttypath = ptypath
 				}
 			}
-			defer ttyx.Override(func() *os.File { return r }, ttypath)()
-			defer ttyx.SetPath("")
+			defer egttyx.Override(func() *os.File { return r }, ttypath)()
+			defer egttyx.SetPath("")
 
 			if tc.envtty != "" {
 				t.Setenv(eg.EnvTTY, strings.ReplaceAll(tc.envtty, "{pty}", ptypath))

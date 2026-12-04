@@ -38,10 +38,10 @@ func archiveName(pattern string) string {
 func DownloadURL(pattern string) string {
 	version := PatternVersion()
 	archive := archiveName(pattern)
-	canon := eggit.EnvCanonicalURI()                                                                     // git@github.com:egdaemon/eg.git
-	canon = strings.ReplaceAll(canon, ".git", fmt.Sprintf("/releases/download/%s/%s", version, archive)) // git@github.com:egdaemon/eg/releases/download/%release%/%archive%
-	canon = strings.ReplaceAll(canon, ":", "/")                                                          // git@github.com/egdaemon/eg/releases/download/%release%/%archive%
-	canon = strings.ReplaceAll(canon, "git@", "https://")                                                // https://github.com:egdaemon/eg/releases/download/%release%/%archive%
+	canon := eggit.EnvCanonicalURI()                                                                      // git@github.com:egdaemon/eg.git
+	canon = strings.TrimSuffix(canon, ".git") + fmt.Sprintf("/releases/download/%s/%s", version, archive) // git@github.com:egdaemon/eg/releases/download/%release%/%archive%
+	canon = strings.ReplaceAll(canon, ":", "/")                                                           // git@github.com/egdaemon/eg/releases/download/%release%/%archive%
+	canon = strings.ReplaceAll(canon, "git@", "https://")                                                 // https://github.com:egdaemon/eg/releases/download/%release%/%archive%
 
 	return canon
 }

@@ -7,3 +7,5 @@ IPAddressDeny=link-local
 IPAddressDeny=multicast
 StateDirectory=%p
 ExecStart=/usr/bin/eg secret env --unix-nano sh -c 'exec /usr/bin/bcachefs subvolume snapshot -r /var/cache/eg-runner-gpu "$$STATE_DIRECTORY/$$EG_INITIATED_UNIX_NANO"'
+# keep the newest 7, delete the rest. the names are fixed width unix nano timestamps so a plain sort is chronological.
+ExecStartPost=/bin/sh -c 'ls -1d "$$STATE_DIRECTORY"/* | head -n -7 | xargs -r -n1 /usr/bin/bcachefs subvolume delete'

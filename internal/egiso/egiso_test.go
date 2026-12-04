@@ -214,6 +214,49 @@ func TestArchive(t *testing.T) {
 		require.Equal(t, fs.FileMode(0600), info.Mode().Perm())
 	})
 
+	t.Run("reports the time the image records", func(t *testing.T) {
+		var (
+			info fs.FileInfo
+		)
+
+		info, err = fs.Stat(archive, "etc/hostname")
+		require.NoError(t, err)
+		require.True(t, time.Unix(1700000000, 0).Equal(info.ModTime()))
+	})
+
+	t.Run("reports an entry of the unix epoch at the epoch", func(t *testing.T) {
+		var (
+			buf   bytes.Buffer
+			out   bytes.Buffer
+			toc   digest.Digest
+			epoch *egiso.Archive
+			info  fs.FileInfo
+			found []fs.DirEntry
+		)
+
+		tw := tar.NewWriter(&buf)
+		require.NoError(t, tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "etc/", Mode: 0755, ModTime: time.Unix(0, 0)}))
+		require.NoError(t, tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "etc/hostname", Mode: 0644, ModTime: time.Unix(0, 0)}))
+		require.NoError(t, tw.Close())
+
+		toc, err = egiso.Build(section(buf.Bytes()), &out)
+		require.NoError(t, err)
+		epoch, err = egiso.New(section(out.Bytes()), toc)
+		require.NoError(t, err)
+
+		for _, name := range []string{".", "etc", "etc/hostname"} {
+			info, err = fs.Stat(epoch, name)
+			require.NoError(t, err)
+			require.True(t, time.Unix(0, 0).Equal(info.ModTime()), name)
+		}
+
+		found, err = fs.ReadDir(epoch, "etc")
+		require.NoError(t, err)
+		info, err = found[0].Info()
+		require.NoError(t, err)
+		require.True(t, time.Unix(0, 0).Equal(info.ModTime()))
+	})
+
 	t.Run("lists the root without estargz's prefetch landmark", func(t *testing.T) {
 		entries, err := fs.ReadDir(archive, ".")
 		require.NoError(t, err)

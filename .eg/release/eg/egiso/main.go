@@ -51,7 +51,8 @@ func main() {
 			// so a release builds again only the layers that changed.
 			runtime.Newf("%s egiso build %s.egiso", egbin, machine).
 				Privileged().
-				Environ("CACHE_DIRECTORY", egenv.DirectoryCache()),
+				Environ("CACHE_DIRECTORY", egenv.DirectoryCache()).
+				Timeout(egenv.TTL()),
 		),
 		eggithub.Draft(machine+".egiso", machine+".Image", machine+".initramfs"),
 	)

@@ -36,10 +36,9 @@ func main() {
 	err := eg.Perform(
 		ctx,
 		eggit.AutoClone,
+		// the eg of this commit, the packaged one predates the commands below.
+		eggolang.New().Bin(dir).Timeout(egenv.TTL()).AutoInstall(),
 		shell.Op(
-			runtime.Newf("mkdir -p %s", dir),
-			// the eg of this commit, the packaged one predates the commands below.
-			runtime.Newf("go build -tags containers_image_openpgp,exclude_graphdriver_btrfs -o %s ./cmd/eg", egbin),
 			runtime.Newf("GOOS=linux GOARCH=%s CGO_ENABLED=0 go build -o %s/vminit ./internal/egvm/vminit", egarch.Host(), dir),
 			// linux-image-virtual depends on the release's current kernel; its unsigned image is the EFI zboot
 			// image the signed one wraps.

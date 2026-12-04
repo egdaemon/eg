@@ -39,6 +39,7 @@ func main() {
 			"eg compute upload --no-follow --arch=amd64 --cores=8 --memory=18g release/eg/archlinux",
 			"eg compute upload --no-follow --arch=amd64 --cores=8 --memory=18g release/eg/debian",
 			"eg compute upload --no-follow --arch=amd64 --cores=8 --memory=18g release/egcoreutils",
+			"eg compute upload --no-follow --ttl=3h --arch=arm64 --cores=3 --memory=3g release/eg/egiso",
 		)),
 		egx.Retry(0).Delay(30*time.Second).Run(
 			eggithub.Promote(
@@ -47,6 +48,9 @@ func main() {
 				"egd-*.pkg.tar.*",
 				"eg_*_amd64.deb",
 				"egcoreutils_*_amd64.deb",
+				"eg.darwin.arm64.egiso",
+				"eg.darwin.arm64.Image",
+				"eg.darwin.arm64.initramfs",
 			),
 		),
 	)

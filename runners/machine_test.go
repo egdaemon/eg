@@ -167,4 +167,17 @@ func TestMachineserverBuild(t *testing.T) {
 		t.Cleanup(func() { exec.Command("buildah", "rmi", "egvm.machineserver.build").Run() })
 		require.NoError(t, exec.Command("buildah", "inspect", "--type", "image", "egvm.machineserver.build").Run())
 	})
+
+	t.Run("a declared workload builds within its network", func(t *testing.T) {
+		if _, err := exec.LookPath("buildah"); err != nil {
+			t.Skip("buildah is not installed")
+		}
+		t.Setenv(eg.EnvComputePodmanWorkload, "true")
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "Containerfile"), []byte("FROM scratch\nCOPY Containerfile /Containerfile\n"), 0644))
+
+		_, err := server(t, dir).Build(t.Context(), &machines.BuildRequest{Name: "egvm.machineserver.workload", Definition: "Containerfile"})
+		require.NoError(t, err)
+		t.Cleanup(func() { exec.Command("buildah", "rmi", "egvm.machineserver.workload").Run() })
+	})
 }

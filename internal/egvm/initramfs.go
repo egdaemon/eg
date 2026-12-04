@@ -1,11 +1,16 @@
 package egvm
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 // File is an entry of an initramfs: a directory when Mode is one, otherwise a regular file
@@ -33,10 +38,13 @@ func Initramfs(w io.Writer, files ...File) error {
 
 // MachineInitramfs writes the initramfs machines boot to w: vminit as its init, and the modules the NFS root,
 // virtio-fs, vsock, the network, volumes and the overlays of containers' storage need, loaded in this order, from
-// kernel, the kernel's modules (lib/modules/<release>/kernel).
-func MachineInitramfs(w io.Writer, vminit []byte, kernel string) error {
+// kernel, the kernel's modules (lib/modules/<release>/kernel). It leaves out the modules lib/modules/<release>/modules.builtin
+// lists, which the kernel has built in.
+func MachineInitramfs(w io.Writer, vminit []byte, kernel string) (err error) {
 	var (
-		files = []File{
+		builtin []byte
+		b       []byte
+		files   = []File{
 			{Name: "proc", Mode: fs.ModeDir | 0755},
 			{Name: "sys", Mode: fs.ModeDir | 0755},
 			{Name: "dev", Mode: fs.ModeDir | 0755},
@@ -46,12 +54,17 @@ func MachineInitramfs(w io.Writer, vminit []byte, kernel string) error {
 		}
 	)
 
+	if builtin, err = os.ReadFile(filepath.Join(kernel, "..", "modules.builtin")); err != nil {
+		return err
+	}
+
 	for i, m := range []string{
 		"net/sunrpc/sunrpc.ko",
 		"fs/nfs_common/grace.ko",
 		"fs/lockd/lockd.ko",
 		"fs/netfs/netfs.ko",
 		"fs/nfs/nfs.ko",
+		"fs/nfs_common/nfs_acl.ko",
 		"fs/nfs/nfsv3.ko",
 		"fs/fuse/fuse.ko",
 		"fs/fuse/virtiofs.ko",
@@ -69,14 +82,39 @@ func MachineInitramfs(w io.Writer, vminit []byte, kernel string) error {
 		"drivers/block/virtio_blk.ko",
 		"fs/overlayfs/overlay.ko",
 	} {
-		b, err := os.ReadFile(filepath.Join(kernel, m))
-		if err != nil {
+		if slices.Contains(strings.Fields(string(builtin)), "kernel/"+m) {
+			continue
+		}
+		if b, err = module(filepath.Join(kernel, m)); err != nil {
 			return err
 		}
 		files = append(files, File{Name: fmt.Sprintf("modules/%02d.%s", i, filepath.Base(m)), Mode: 0644, Data: b})
 	}
 
 	return Initramfs(w, files...)
+}
+
+// module reads the module at path, or decompresses path.zst, as distributions that compress their modules
+// with zstd ship it.
+func module(path string) (b []byte, err error) {
+	var (
+		d *zstd.Decoder
+	)
+
+	if b, err = os.ReadFile(path); !errors.Is(err, fs.ErrNotExist) {
+		return b, err
+	}
+
+	if b, err = os.ReadFile(path + ".zst"); err != nil {
+		return nil, err
+	}
+
+	if d, err = zstd.NewReader(nil); err != nil {
+		return nil, err
+	}
+	defer d.Close()
+
+	return d.DecodeAll(b, nil)
 }
 
 func entry(w io.Writer, ino uint32, mode uint32, name string, data []byte) error {

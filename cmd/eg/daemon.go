@@ -50,6 +50,7 @@ type daemon struct {
 	VCSCache      bool          `name:"vcs-cache" help:"mirror cloned repositories in the workload cache so repeat clones are incremental" hidden:"" default:"false" env:"${env_eg_compute_vcs_cache}"`
 	NetworkHost   bool          `name:"network-host" help:"build the root container and run workloads on the network of the daemon's container instead of a private one, required when the daemon runs inside a container that masks /proc/sys" default:"false" negatable:""`
 	PIDHost       bool          `name:"pid-host" help:"build the root container and run workloads in the pid namespace of the container the daemon runs in instead of a private one, required when the daemon runs inside a container that masks /proc" default:"false" negatable:""`
+	Egiso         bool          `name:"egiso" help:"EXPERIMENTAL: run a workload uploaded with its own Containerfile in a machine booted from an egiso of it, instead of a container" hidden:"" default:"false"`
 	Uploadable    bool          `name:"uploadable" help:"accept workloads pushed directly to this runner (POST /c/upload, POST /c/enqueue) and advertise it to the control plane" default:"true" negatable:"" env:"${env_eg_compute_api_enabled}"`
 }
 
@@ -238,6 +239,7 @@ func (t daemon) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, keygen cmdopt
 			envx.Toggle(runners.AgentOptionNoop, runners.AgentOptionCommandLine("--network", "host"), t.NetworkHost),
 			// a private pid namespace needs a fresh /proc, which a container that masks its own /proc cannot mount.
 			envx.Toggle(runners.AgentOptionNoop, runners.AgentOptionCommandLine("--pid", "host"), t.PIDHost),
+			envx.Toggle(runners.AgentOptionNoop, runners.AgentOptionEnv(eg.EnvComputeModuleIsolateEgiso, "true"), t.Egiso),
 		),
 		runners.QueueOptionLogVerbosity(gctx.Verbosity),
 		runners.QueueOptionGPU(t.RuntimeResources.Vram > 0),

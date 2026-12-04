@@ -27,15 +27,15 @@ import (
 )
 
 // TestExec runs commands over ssh in a Linux machine whose root is an egiso served over NFS, booted
-// by its systemd. It needs EG_TEST_ALPINE, a directory holding an uncompressed arm64 kernel (Image)
-// and the kernel's modules from Alpine's modloop (modules), EG_TEST_ROOTFS, a tar of the root
+// by its systemd. It needs EG_TEST_KERNEL, a directory holding ubuntu's uncompressed arm64 kernel (Image)
+// and its modules (modules), as .eg/release/eg/egiso unpacks them, EG_TEST_ROOTFS, a tar of the root
 // container's filesystem, whose sshd it reaches, and the test binary signed with vz.entitlements:
 //
 //	podman export $(podman create localhost/eg:latest) > eg.tar
 //	go test -c -o egvm.test ./internal/egvm && codesign -f -s - --entitlements internal/egvm/vz.entitlements egvm.test && EG_TEST_ROOTFS=eg.tar ./egvm.test -test.v
 func TestExec(t *testing.T) {
 	var (
-		alpine   = os.Getenv("EG_TEST_ALPINE")
+		kernel   = os.Getenv("EG_TEST_KERNEL")
 		rootfs   = os.Getenv("EG_TEST_ROOTFS")
 		sockets  = t.TempDir()
 		owned    = t.TempDir()
@@ -51,14 +51,14 @@ func TestExec(t *testing.T) {
 		err      error
 	)
 
-	if alpine == "" || rootfs == "" {
-		t.Skip("EG_TEST_ALPINE or EG_TEST_ROOTFS is not set")
+	if kernel == "" || rootfs == "" {
+		t.Skip("EG_TEST_KERNEL or EG_TEST_ROOTFS is not set")
 	}
-	kernels, err = filepath.Glob(filepath.Join(alpine, "modules", "*", "kernel"))
+	kernels, err = filepath.Glob(filepath.Join(kernel, "modules", "*", "kernel"))
 	require.NoError(t, err)
 	require.Len(t, kernels, 1)
 
-	// directory is a machine image of Alpine's kernel and an initramfs holding this vminit.
+	// directory is a machine image of the kernel and an initramfs holding this vminit.
 	directory := func(t *testing.T) string {
 		var (
 			buf bytes.Buffer
@@ -75,7 +75,7 @@ func TestExec(t *testing.T) {
 		require.NoError(t, egvm.MachineInitramfs(&buf, b, kernels[0]))
 
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "initramfs"), buf.Bytes(), 0600))
-		require.NoError(t, os.Symlink(filepath.Join(alpine, "Image"), filepath.Join(dir, "Image")))
+		require.NoError(t, os.Symlink(filepath.Join(kernel, "Image"), filepath.Join(dir, "Image")))
 		return dir
 	}
 

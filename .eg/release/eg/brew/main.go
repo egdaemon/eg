@@ -36,6 +36,8 @@ func main() {
 		eg.Sequential(
 			shell.Op(
 				runtime.Newf("go install --tags duckdb_use_lib ./cmd/..."),
+				// Virtualization.framework boots a machine only for a binary signed with its entitlement.
+				runtime.Newf("codesign -f -s - --entitlements internal/egvm/vz.entitlements %s", filepath.Join(egtarball.Path(pattern), "bin", "eg")),
 				runtime.Newf("tree -L 3 %s", egtarball.Path(pattern)),
 			),
 			egtarball.Pack(pattern),

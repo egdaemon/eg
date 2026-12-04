@@ -22,6 +22,7 @@ func TestModuleArgs(t *testing.T) {
 			"vars_workload_directory":       ".eg",
 			"vars_eg_runtime_directory":     "/r",
 			"env_eg_compute_module_isolate": eg.EnvComputeModuleIsolate,
+			"env_eg_module_isolate_egiso":   eg.EnvComputeModuleIsolateEgiso,
 		})
 		require.NoError(t, err)
 		_, err = parser.Parse(append([]string{"module"}, args...))
@@ -50,5 +51,14 @@ func TestModuleArgs(t *testing.T) {
 	t.Run("the arguments may start with a flag the command knows", func(t *testing.T) {
 		m := parse(t, "/m.wasm", "--", "-vv", "release/egcoreutils")
 		require.Equal(t, []string{"-vv", "release/egcoreutils"}, m.Args)
+	})
+
+	t.Run("isolates in a container by default", func(t *testing.T) {
+		require.False(t, parse(t, "/m.wasm").Egiso)
+	})
+
+	t.Run("isolates in a machine when the runner declares it", func(t *testing.T) {
+		t.Setenv(eg.EnvComputeModuleIsolateEgiso, "true")
+		require.True(t, parse(t, "/m.wasm").Egiso)
 	})
 }

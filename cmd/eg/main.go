@@ -96,7 +96,7 @@ func main() {
 		Workloads          workloads.Cmd                `cmd:"" help:"inspect the workloads of repositories"`
 		Module             module                       `cmd:"" help:"executes a compiled module directly" hidden:"true"`
 		Wasi               Wasi                         `cmd:"" help:"wasi related commmands"`
-		Egiso              Egiso                        `cmd:"" name:"egiso" help:"inspect egiso images" hidden:"true"`
+		Egiso              Egiso                        `cmd:"" name:"egiso" help:"build and inspect egiso images" hidden:"true"`
 		Daemon             daemon                       `cmd:"" help:"run in daemon mode letting the control plane push jobs to machines" hidden:"true"`
 		AgentManagement    actlcmd                      `cmd:"" name:"actl" help:"agent management commands"`
 		Register           cmdaccounts.Signup           `cmd:"" name:"register" help:"register with an account with eg"`
@@ -200,6 +200,7 @@ func main() {
 			"env_eg_lan_mdns_advertise":     eg.EnvLANMDNSAdvertise,
 			"env_eg_compute_vcs_cache":      eg.EnvComputeVCSCache,
 			"env_eg_compute_module_isolate": eg.EnvComputeModuleIsolate,
+			"env_eg_module_isolate_egiso":   eg.EnvComputeModuleIsolateEgiso,
 		},
 		kong.UsageOnError(),
 		kong.Bind(

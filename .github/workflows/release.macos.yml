@@ -41,4 +41,5 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       # GITHUB_SHA is the head of main when the workflow was dispatched, the release is of the commit.
-      run: ~/go/bin/eg compute baremetal -vv -e GH_TOKEN --git-ref ${{ inputs.commit }} release/eg/brew
+      # the runner has no podman, and eg does not read the workload's .egrc.
+      run: ~/go/bin/eg compute baremetal -vv --no-podman -e GH_TOKEN --git-ref ${{ inputs.commit }} release/eg/brew

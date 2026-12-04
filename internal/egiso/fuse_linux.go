@@ -15,10 +15,10 @@ import (
 
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/langx"
+	nfsfile "github.com/egdaemon/go-nfs/file"
 	"github.com/go-git/go-billy/v5"
 	gofs "github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
-	nfsfile "github.com/willscott/go-nfs/file"
 	"golang.org/x/sys/unix"
 )
 

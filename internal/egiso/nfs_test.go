@@ -129,8 +129,28 @@ func TestServeNFS(t *testing.T) {
 		users, groups, err := image.Accounts()
 		require.NoError(t, err)
 		mnt, _ := mounted(t, egiso.Identity(users), egiso.Identity(groups), egiso.NFSOptionAccounts(users, groups))
-		sh(t, mnt, "printf x > created")
-		require.Equal(t, "0 0\n1000 1000\n1000 1000\n", owners(t, mnt, "etc/hostname", "home/egd/file", "created"))
+		require.Equal(t, "0 0\n1000 1000\n", owners(t, mnt, "etc/hostname", "home/egd/file"))
+	})
+
+	t.Run("gives what a process creates to it", func(t *testing.T) {
+		var (
+			host = fmt.Sprintf("%d %d\n", os.Getuid(), os.Getgid())
+		)
+
+		users, groups, err := image.Accounts()
+		require.NoError(t, err)
+		named := egiso.NFSOptionAccounts(
+			append(users, egiso.Account{ID: os.Getuid(), Name: "host"}),
+			append(groups, egiso.Account{ID: os.Getgid(), Name: "host"}),
+		)
+		mnt, _ := mounted(t, egiso.Identity(users), egiso.Identity(groups), named)
+		sh(t, mnt, "printf x > created && mkdir made")
+		require.Equal(t, host+host, owners(t, mnt, "created", "made"))
+	})
+
+	t.Run("links a second name to a file", func(t *testing.T) {
+		mnt, _ := mounted(t, egiso.NewOwners(), egiso.NewOwners())
+		require.Equal(t, "etc/hostname", sh(t, mnt, "ln etc/hostname etc/hard && cat etc/hard"))
 	})
 
 	t.Run("reports an owner the accounts do not name as nobody", func(t *testing.T) {

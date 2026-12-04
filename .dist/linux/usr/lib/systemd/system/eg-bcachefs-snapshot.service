@@ -1,0 +1,12 @@
+[Unit]
+Description=daily bcachefs snapshot of the eg runner cache
+
+[Service]
+Type=oneshot
+IPAddressDeny=link-local
+IPAddressDeny=multicast
+# the source must be a bcachefs subvolume, snapshots are kept outside of it so they don't nest.
+ExecStart=/usr/bin/mkdir -p /var/cache/.snapshots
+ExecStart=/bin/sh -c 'bcachefs subvolume snapshot -r /var/cache/eg-runner-gpu /var/cache/.snapshots/eg-runner-gpu-$(date +%%F)'
+# keep the newest 7, delete the rest.
+ExecStart=/bin/sh -c 'ls -1d /var/cache/.snapshots/eg-runner-gpu-* | head -n -7 | xargs -r -n1 bcachefs subvolume delete'

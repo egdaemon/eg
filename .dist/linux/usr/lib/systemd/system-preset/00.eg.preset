@@ -1,3 +1,5 @@
+disable eg-bcachefs-snapshot.service
+disable eg-bcachefs-snapshot.timer
 disable eg-daemon.service
 disable eg-disk-usage.service
 disable eg-podman-maintenance.service

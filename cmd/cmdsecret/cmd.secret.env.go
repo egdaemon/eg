@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"time"
 
+	"github.com/egdaemon/eg"
 	"github.com/egdaemon/eg/cmd/cmdopts"
 	"github.com/egdaemon/eg/internal/envx"
 	"github.com/egdaemon/eg/secrets"
@@ -15,6 +16,7 @@ type CmdEnv struct {
 	URIs        []string      `name:"uri" short:"u" help:"Secret URIs containing KEY=VALUE environment variables. Examples: chachasm://passphrase@/path/to/file, gcpsm://project-id/secret-name/version, awssm://secret-name?region=us-east-1"`
 	Environment []string      `name:"env" short:"e" help:"define additional environment variables and their values, a bare key is read from the current environment. these override values from the secrets"`
 	Grace       time.Duration `name:"grace" help:"how long the command is given to exit after eg is interrupted before it is killed, 0 waits indefinitely" default:"30s"`
+	Timestamp   bool          `name:"unix-nano" help:"add a unix nano timestamp representing the invocation time to the environment variables" negatable:""`
 	Cmd         []string      `arg:"" passthrough:"" optional:""`
 }
 
@@ -25,6 +27,9 @@ func (t CmdEnv) Run(gctx *cmdopts.Global) error {
 	}
 
 	secretvars = append(secretvars, envx.AutoEnviron(t.Environment...)...)
+	if t.Timestamp {
+		secretvars = append(secretvars, envx.Format(eg.EnvInitiatedUnixNano, time.Now().UnixNano()))
+	}
 
 	if len(t.Cmd) == 0 {
 		for _, v := range secretvars {

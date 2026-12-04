@@ -6,9 +6,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/egdaemon/eg"
 	"github.com/egdaemon/eg/cmd/cmdopts"
 	"github.com/egdaemon/eg/cmd/cmdsecret"
 	"github.com/egdaemon/eg/secrets"
@@ -82,6 +85,47 @@ func TestCmdEnv(t *testing.T) {
 		require.NoError(t, err)
 
 		require.Equal(t, "one\ntwo\n", buf.String())
+	})
+
+	t.Run("unix-nano adds the invocation timestamp", func(t *testing.T) {
+		oldStdout := os.Stdout
+		r, w, _ := os.Pipe()
+		os.Stdout = w
+
+		before := time.Now().UnixNano()
+		err := runSecretCLI(t, []string{"secret", "env", "--unix-nano", "printenv", eg.EnvInitiatedUnixNano})
+		after := time.Now().UnixNano()
+
+		w.Close()
+		os.Stdout = oldStdout
+		require.NoError(t, err)
+
+		var buf bytes.Buffer
+		_, err = io.Copy(&buf, r)
+		require.NoError(t, err)
+
+		ts, err := strconv.ParseInt(strings.TrimSpace(buf.String()), 10, 64)
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, ts, before)
+		require.LessOrEqual(t, ts, after)
+	})
+
+	t.Run("timestamp is omitted by default", func(t *testing.T) {
+		oldStdout := os.Stdout
+		r, w, _ := os.Pipe()
+		os.Stdout = w
+
+		err := runSecretCLI(t, []string{"secret", "env"})
+
+		w.Close()
+		os.Stdout = oldStdout
+		require.NoError(t, err)
+
+		var buf bytes.Buffer
+		_, err = io.Copy(&buf, r)
+		require.NoError(t, err)
+
+		require.NotContains(t, buf.String(), eg.EnvInitiatedUnixNano)
 	})
 }
 

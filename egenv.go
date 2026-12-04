@@ -160,6 +160,7 @@ const (
 	EnvBuildCommit                   = "EG_COMMIT"                                  // build arg for the root container carrying the commit of the eg build, busts the container cache each release.
 	EnvRestartOnUpgrade              = "EG_RESTART_ON_UPGRADE"                      // restart the daemon when the eg package is upgraded: auto (default), yes or no. read from daemon.env by the package's postinst.
 	EnvComputeBootstrapArgs          = "EG_UNSAFE_BOOTSTRAP_ARGS"                   // internal holds the arguments of the module, see encodeargs. the workload reads it, it must match the one in .builtin/bootstrapped.
+	EnvInitiatedUnixNano             = "EG_INITIATED_UNIX_NANO"                     // Unix Nano UTC instant.
 )
 
 const (

@@ -6,6 +6,9 @@ class Eg < Formula
   version "{{ .Version }}"
   license :cannot_represent
 
+  depends_on "duckdb"
+  depends_on "gpgme"
+
   def install
     bin.install "bin/eg"
   end

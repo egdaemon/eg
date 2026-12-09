@@ -15,6 +15,7 @@ import (
 	"github.com/egdaemon/eg/internal/envx"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/fsx"
+	"github.com/egdaemon/eg/internal/langx"
 	"github.com/egdaemon/eg/internal/patternx"
 	"github.com/egdaemon/eg/internal/userx"
 	"github.com/egdaemon/eg/internal/uuidx"
@@ -335,4 +336,26 @@ func InheritEnv() []string {
 
 func MustEnviron(env *envx.Builder) []string {
 	return errorsx.Must(env.Environ())
+}
+
+// Parallelism reports how many concurrent jobs the workload can sustain given its cpu and memory limits.
+// tools default to the number of host cpus, which ignores the memory limit of the container and gets
+// the workload oom killed when each job needs a significant amount of memory (linkers, compilers).
+//
+// the result is min(cores, memory / memest), and at least 1. when the limits are unknown it
+// assumes 1 core and a single job's worth of memory.
+func Parallelism(memest uint64) uint {
+	memest = max(memest, 1)
+	memory := Memory(memest)
+
+	return uint(max(1, min(Cores(), int(memory/memest))))
+}
+
+func Memory(defaults ...uint64) uint64 {
+	return envx.Bytes(langx.FirstNonZero(defaults...), eg.EnvComputeMemoryLimit)
+}
+
+// cores available to the workload.
+func Cores() int {
+	return envx.Int(1, eg.EnvComputeCoresLimit)
 }

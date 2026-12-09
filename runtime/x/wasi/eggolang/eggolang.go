@@ -17,7 +17,6 @@ import (
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/langx"
 	"github.com/egdaemon/eg/internal/md5x"
-	"github.com/egdaemon/eg/internal/memlimitx"
 	"github.com/egdaemon/eg/internal/modfilex"
 	"github.com/egdaemon/eg/internal/slicesx"
 	"github.com/egdaemon/eg/internal/stringsx"
@@ -168,7 +167,10 @@ func (t options) Verbose(b bool) options {
 // newconfig applies the options on top of the defaults derived from the environment.
 func newconfig(opts ...option) config {
 	return langx.Clone(config{
-		parallelism: defaultparallelism(),
+		// go build parallelism (-p). go defaults to the number of cpus, which ignores the memory limit of the
+		// container; coverage instrumented test binaries are linked concurrently at several hundred MiB each
+		// (with its ld child) and can exhaust the cgroup.
+		parallelism: egenv.Parallelism(bytesx.GiB),
 	}, opts...)
 }
 
@@ -180,17 +182,6 @@ func (t config) buildflags() (opts []string) {
 	}
 
 	return opts
-}
-
-// defaultparallelism is the go build parallelism (-p). go defaults to the number of cpus, which ignores
-// the memory limit of the container; coverage instrumented test binaries are linked concurrently at
-// several hundred MiB each (with its ld child) and can exhaust the cgroup. it is
-// min(cores, memory / 1GiB), at least 1. when the limits are unknown it falls back to 1GiB and 1 core.
-func defaultparallelism() uint {
-	cores := envx.Int(1, _eg.EnvComputeCoresLimit)
-	memory := langx.FirstNonZero(errorsx.ZeroSilent(memlimitx.FromEnviron(_eg.EnvComputeMemoryLimit)()), uint64(bytesx.GiB))
-
-	return uint(max(1, min(cores, int(memory/uint64(bytesx.GiB)))))
 }
 
 // flags for go test.

@@ -23,6 +23,7 @@ import (
 	"github.com/egdaemon/eg/internal/gitx"
 	iterx "github.com/egdaemon/eg/internal/iterx"
 	"github.com/egdaemon/eg/internal/langx"
+	"github.com/egdaemon/eg/internal/md5x"
 	"github.com/egdaemon/eg/internal/uuidx"
 	"github.com/egdaemon/eg/internal/wasix"
 	"github.com/egdaemon/eg/runtime/wasi/egunsafe"
@@ -218,10 +219,23 @@ func OptionCompose(opts ...Option) Option {
 }
 
 // NewLocal creates the workspace for a local run of eg using a unique root directory specific to that run.
-// the roots of all runs live together in a .eg.workload directory. a run launched by another, which provides that
-// run's root in the environment, places its root beside it instead of within its clone, so the path does not grow
-// for each nesting.
-func NewLocal(ctx context.Context, uid uuidx.UUID, cid hash.Hash, cwd string, name string, options ...Option) (zero Context, err error) {
+// the roots of all runs live together in a .eg.workload directory within the repository. the persistent cache
+// lives outside the repository so it does not pollute the workspace of an ide, rooted by the md5 of the absolute
+// path of cwd so repositories stay separate:
+//
+//	{cachedir}/.eg.cache/{md5x.String(abs(cwd))}
+//
+// cachedir resolves paths within the cache directory, i.e. userx.DefaultCacheDirectory.
+//
+// a run launched by another, which provides that run's root in the environment, places its root beside it
+// instead, so the path does not grow for each nesting.
+func NewLocal(ctx context.Context, uid uuidx.UUID, cid hash.Hash, cachedir func(rel ...string) string, cwd string, name string, options ...Option) (zero Context, err error) {
+	abscwd, err := filepath.Abs(cwd)
+	if err != nil {
+		return zero, errorsx.Wrapf(err, "unable to determine the absolute path of: %s", cwd)
+	}
+
+	repoid := md5x.String(abscwd)
 	root := envx.String(cwd, eg.EnvComputeWorkloadDirectory)
 	workloadroot := egunsafe.ModuleRuntimeDirectory(uid)
 	// detect nested environments and root the workload appropriately.
@@ -231,6 +245,8 @@ func NewLocal(ctx context.Context, uid uuidx.UUID, cid hash.Hash, cwd string, na
 	} else { // root environment
 		workloadroot = filepath.Join(cwd, eg.WorkloadDirectory, workloadroot)
 	}
+	cachepath := cachedir(eg.CacheDirectory, repoid)
+	debugx.Println("cache directory", cachepath)
 
 	return New(
 		ctx,
@@ -238,7 +254,7 @@ func NewLocal(ctx context.Context, uid uuidx.UUID, cid hash.Hash, cwd string, na
 		cwd,
 		workloadroot,
 		name,
-		OptionSymlinkCache(filepath.Join(cwd, eg.CacheDirectory)),
+		OptionSymlinkCache(cachepath),
 		OptionCloneWorking(ctx, cwd),
 		OptionCompose(options...),
 	)

@@ -107,6 +107,7 @@ func (t local) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, hotswapbin *cm
 		gctx.Context,
 		uuidx.NewV7(),
 		md5x.Digest(cmdopts.BuildInfoSafe()),
+		userx.DefaultCacheDirectory,
 		t.Dir,
 		t.Name,
 		workspaces.OptionEnabled(workspaces.OptionInvalidateModuleCache, t.InvalidateCache),

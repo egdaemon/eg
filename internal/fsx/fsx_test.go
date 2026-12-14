@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/egdaemon/eg/internal/fsx"
 	"github.com/stretchr/testify/require"
@@ -218,5 +219,43 @@ func TestLocateWithinUntil(t *testing.T) {
 
 	t.Run("dir outside of stop only checks dir", func(t *testing.T) {
 		require.Empty(t, fsx.LocateWithinUntil(filepath.Join(root, "mod/none"), filepath.Join(root, "elsewhere"), "Containerfile"))
+	})
+}
+
+func TestLocateWithin(t *testing.T) {
+	t.Run("finds the file in the directory and in its parents", func(t *testing.T) {
+		root := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "a", "b"), 0700))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "a", "marker"), []byte("x"), 0600))
+
+		require.Equal(t, filepath.Join(root, "a", "marker"), fsx.LocateWithin(filepath.Join(root, "a", "b"), "marker"))
+	})
+
+	t.Run("returns the name when nothing is found", func(t *testing.T) {
+		require.Equal(t, "missing.marker", fsx.LocateWithin(t.TempDir(), "missing.marker"))
+	})
+
+	t.Run("terminates for a relative directory that has no match", func(t *testing.T) {
+		root := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "repo"), 0700))
+		t.Chdir(root)
+
+		done := make(chan string, 1)
+		go func() { done <- fsx.LocateWithin("repo", "missing.marker") }()
+
+		select {
+		case found := <-done:
+			require.Equal(t, "missing.marker", found)
+		case <-time.After(5 * time.Second):
+			t.Fatal("LocateWithin did not terminate for a relative directory")
+		}
+	})
+
+	t.Run("finds the file within a relative directory", func(t *testing.T) {
+		root := t.TempDir()
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "repo", ".git"), 0700))
+		t.Chdir(root)
+
+		require.Equal(t, filepath.Join("repo", ".git"), fsx.LocateWithin("repo", ".git"))
 	})
 }

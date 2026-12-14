@@ -58,6 +58,12 @@ func LocateWithin(dir, name string) string {
 		if _, err := os.Stat(path); err == nil {
 			return path
 		}
+
+		// a relative dir reaches "." (or "" ) not "/", and filepath.Dir of those is itself, so stop when
+		// there is no parent left to prevent looping forever.
+		if filepath.Dir(dir) == dir {
+			break
+		}
 	}
 
 	return name

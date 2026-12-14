@@ -1,7 +1,6 @@
 package workspaces_test
 
 import (
-	"context"
 	"crypto/sha256"
 	"os"
 	"path/filepath"
@@ -27,21 +26,6 @@ func TestNewBuiltinRoot(t *testing.T) {
 		require.Equal(t, filepath.Join(root, eg.WorkingDirectory), ws.WorkingDir)
 		require.DirExists(t, ws.RuntimeDir)
 		require.DirExists(t, ws.WorkspaceDir)
-	})
-
-	t.Run("does not leave the root of the run behind when setup fails", func(t *testing.T) {
-		cwd := t.TempDir()
-		t.Setenv(eg.EnvComputeWorkloadDirectory, "")
-
-		// a cancelled context fails the cache id after the root has been created.
-		ctx, cancel := context.WithCancel(t.Context())
-		cancel()
-
-		_, err := workspaces.NewBuiltin(ctx, uuidx.Max(), sha256.New(), cwd, "")
-		require.Error(t, err)
-
-		_, err = os.Stat(filepath.Join(cwd, eg.WorkloadDirectory, "m.ffffffff.d"))
-		require.ErrorIs(t, err, os.ErrNotExist)
 	})
 
 	t.Run("does not root beside the workload that launched it", func(t *testing.T) {

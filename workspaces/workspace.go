@@ -248,16 +248,6 @@ func NewLocal(ctx context.Context, uid uuidx.UUID, cid hash.Hash, cachedir func(
 	cachepath := cachedir(eg.CacheDirectory, repoid)
 	debugx.Println("cache directory", cachepath)
 
-	// callers only clean up the root of a workspace they successfully received, so a failure during setup
-	// (i.e. a cancelled context from ctrl-c) would leak it. the root is unique
-	// to the run, its parent is shared with concurrent workloads and is never removed.
-	defer func() {
-		if err == nil {
-			return
-		}
-		errorsx.Log(errorsx.Wrapf(os.RemoveAll(workloadroot), "unable to remove incomplete root directory: %s", workloadroot))
-	}()
-
 	return New(
 		ctx,
 		cid,
@@ -272,17 +262,6 @@ func NewLocal(ctx context.Context, uid uuidx.UUID, cid hash.Hash, cachedir func(
 
 func NewBuiltin(ctx context.Context, uid uuidx.UUID, cid hash.Hash, cwd string, name string, options ...Option) (zero Context, err error) {
 	root := filepath.Join(cwd, eg.WorkloadDirectory, egunsafe.ModuleRuntimeDirectory(uid))
-
-	// callers only clean up the root of a workspace they successfully received, so a failure during setup
-	// (i.e. a cancelled context from ctrl-c) would leak it. the root is unique
-	// to the run, its parent is shared with concurrent workloads and is never removed.
-	defer func() {
-		if err == nil {
-			return
-		}
-		errorsx.Log(errorsx.Wrapf(os.RemoveAll(root), "unable to remove incomplete root directory: %s", root))
-	}()
-
 	return New(
 		ctx,
 		cid,
@@ -299,7 +278,6 @@ func NewQueued(ctx context.Context, cid hash.Hash, cwd string, name string, opti
 
 func New(ctx context.Context, cid hash.Hash, cwd string, root string, name string, options ...Option) (zero Context, err error) {
 	ignore := ignoredir{path: eg.CacheDirectory, reason: "cache directory"}
-
 	if err := os.MkdirAll(root, 0710); err != nil {
 		return zero, errorsx.Wrapf(err, "unable to ensure root directory: %s", root)
 	}

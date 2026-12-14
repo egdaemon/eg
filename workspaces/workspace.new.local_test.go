@@ -1,6 +1,7 @@
 package workspaces_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"os"
 	"os/exec"
@@ -19,6 +20,24 @@ import (
 )
 
 func TestNewLocal(t *testing.T) {
+	t.Run("does not leave the root of the run behind when setup fails", func(t *testing.T) {
+		cwd := t.TempDir()
+		require.NoError(t, os.Mkdir(filepath.Join(cwd, ".eg"), 0755))
+		require.NoError(t, os.WriteFile(filepath.Join(cwd, ".eg", "main.go"), []byte("package main"), 0644))
+		t.Setenv(eg.EnvComputeWorkloadDirectory, "")
+
+		// a cancelled context fails the cache id after the root has been created.
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		cachedir := testx.CacheDir(t)
+		_, err := workspaces.NewLocal(ctx, uuidx.Max(), sha256.New(), cachedir, cwd, "")
+		require.Error(t, err)
+
+		_, err = os.Stat(filepath.Join(cwd, eg.WorkloadDirectory, egunsafe.ModuleRuntimeDirectory(uuidx.Max())))
+		require.ErrorIs(t, err, os.ErrNotExist)
+	})
+
 	t.Run("roots in the workload directory of the repository when not launched by another workload", func(t *testing.T) {
 		cwd := t.TempDir()
 		require.NoError(t, os.Mkdir(filepath.Join(cwd, ".eg"), 0755))

@@ -72,10 +72,15 @@ func DetectRoot() string {
 
 // IsRepository reports whether dir is the root of a git repository.
 func IsRepository(dir string) bool {
-	dir = filepath.Clean(dir)
-	path := filepath.Clean(fsx.LocateWithin(dir, ".git"))
-	_, err := filepath.Rel(dir, path)
+	// a relative dir cannot be told apart from the relative name LocateWithin returns when nothing is found.
+	abs, err := filepath.Abs(dir)
 	if err != nil {
+		debugx.Println(errorsx.Wrap(err, "is not a git repository"))
+		return false
+	}
+	dir = abs
+	path := filepath.Clean(fsx.LocateWithin(dir, ".git"))
+	if _, err := filepath.Rel(dir, path); err != nil {
 		debugx.Println(errorsx.Wrap(err, "is not a git repository"))
 		return false
 	}

@@ -35,6 +35,8 @@ ExecStart=/usr/bin/podman build --build-arg EG_RUNNER_OVERRIDE_DIR="${EG_RUNNER_
 # - anything left over is also removed at boot by systemd-tmpfiles-setup.
 ExecStartPost=-/usr/bin/mv /var/cache/eg-runner/wcache /var/cache/eg-runner/wcache.${INVOCATION_ID}.old
 ExecStartPost=-/usr/bin/mv /var/cache/eg-runner-gpu/wcache /var/cache/eg-runner-gpu/wcache.${INVOCATION_ID}.old
+# recreate the empty wcache directories moved aside above.
+ExecStartPost=-/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/eg-runner.conf
 ExecStartPost=-/usr/bin/systemd-run --no-block systemd-tmpfiles --remove /usr/lib/tmpfiles.d/eg-runner.conf
 
 [Install]

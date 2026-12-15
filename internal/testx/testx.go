@@ -88,12 +88,3 @@ func SkipInCICD(t *testing.T, msg string) {
 
 	t.Skip(msg)
 }
-
-// CacheDir returns a cache directory function, shaped like userx.DefaultCacheDirectory, rooted in a
-// temporary directory of the test.
-func CacheDir(t testing.TB) func(rel ...string) string {
-	root := t.TempDir()
-	return func(rel ...string) string {
-		return filepath.Join(root, filepath.Join(rel...))
-	}
-}

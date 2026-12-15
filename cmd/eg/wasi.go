@@ -16,7 +16,6 @@ import (
 	"github.com/egdaemon/eg/internal/envx"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/md5x"
-	"github.com/egdaemon/eg/internal/userx"
 	"github.com/egdaemon/eg/internal/uuidx"
 	"github.com/egdaemon/eg/internal/wasix"
 	"github.com/egdaemon/eg/interp/runtime/wasi/ffiwasinet"
@@ -46,7 +45,7 @@ func (t wasiCmdRun) Run(gctx *cmdopts.Global) (err error) {
 	ctx, done := context.WithCancel(gctx.Context)
 	defer done()
 
-	if ws, err = workspaces.NewLocal(gctx.Context, uuidx.NewV7(), md5x.Digest(cmdopts.BuildInfoSafe()), userx.DefaultCacheDirectory, t.Dir, t.Module); err != nil {
+	if ws, err = workspaces.NewLocal(gctx.Context, uuidx.NewV7(), md5x.Digest(cmdopts.BuildInfoSafe()), t.Dir, t.Module); err != nil {
 		return errorsx.Wrap(err, "unable to setup workspace")
 	}
 

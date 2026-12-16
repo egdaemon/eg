@@ -105,7 +105,7 @@ func Find(root string, options ...FilterOption) iterx.Seq[string] {
 				return nil
 			}
 
-			if t := info.ModTime(); t.Before(curOldest) {
+			if t := timex.FirstNonZero(birthtime(filepath.Join(root, path)), info.ModTime()); t.Before(curOldest) {
 				curOldest = t
 			}
 

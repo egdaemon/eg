@@ -62,6 +62,19 @@ func NowAndEvery(ctx context.Context, d time.Duration, do func(context.Context) 
 	}
 }
 
+// returns the first non-zero timestamp
+func FirstNonZero(s ...time.Time) (_zero time.Time) {
+	for _, v := range s {
+		if v.IsZero() {
+			continue
+		}
+
+		return v
+	}
+
+	return _zero
+}
+
 // DurationFirstNonZero ...
 func DurationFirstNonZero(d ...time.Duration) time.Duration {
 	for _, a := range d {

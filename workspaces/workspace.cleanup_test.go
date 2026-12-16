@@ -30,7 +30,7 @@ func TestCleanup(t *testing.T) {
 		touch(t, filepath.Join(cacheDir, "old", ".keep"), 31*24*time.Hour)
 		touch(t, filepath.Join(cacheDir, "recent", ".keep"), 1*time.Hour)
 
-		ws.Cleanup(ctx)
+		ws.Cleanup(ctx, false)
 
 		_, err := os.Stat(filepath.Join(cacheDir, "old"))
 		require.ErrorIs(t, err, os.ErrNotExist, "old entry should be removed")
@@ -47,7 +47,7 @@ func TestCleanup(t *testing.T) {
 		touch(t, filepath.Join(cacheDir, "a", ".keep"), 1*time.Hour)
 		touch(t, filepath.Join(cacheDir, "b", ".keep"), 29*24*time.Hour)
 
-		ws.Cleanup(ctx)
+		ws.Cleanup(ctx, false)
 
 		_, err := os.Stat(filepath.Join(cacheDir, "a"))
 		require.NoError(t, err, "entry a should be kept")
@@ -67,7 +67,7 @@ func TestCleanup(t *testing.T) {
 		touch(t, filepath.Join(wazeroCacheDir, "e4", ".keep"), 2*time.Hour)
 		touch(t, filepath.Join(wazeroCacheDir, "e5", ".keep"), 1*time.Hour)
 
-		ws.Cleanup(ctx)
+		ws.Cleanup(ctx, false)
 
 		_, err := os.Stat(filepath.Join(wazeroCacheDir, "e1"))
 		require.ErrorIs(t, err, os.ErrNotExist, "oldest wazero entry should be removed")
@@ -94,7 +94,7 @@ func TestCleanup(t *testing.T) {
 		touch(t, filepath.Join(genDir, "e4", ".keep"), 2*time.Hour)
 		touch(t, filepath.Join(genDir, "e5", ".keep"), 1*time.Hour)
 
-		ws.Cleanup(ctx)
+		ws.Cleanup(ctx, false)
 
 		_, err := os.Stat(filepath.Join(genDir, "e1"))
 		require.ErrorIs(t, err, os.ErrNotExist, "oldest gen entry should be removed")
@@ -120,7 +120,7 @@ func TestCleanup(t *testing.T) {
 		require.NoError(t, os.Chmod(filepath.Join(mod, "main.go"), 0444))
 		require.NoError(t, os.Chmod(mod, 0555))
 
-		ws.Cleanup(ctx)
+		ws.Cleanup(ctx, false)
 
 		_, err := os.Stat(filepath.Join(cacheDir, ".eg"))
 		require.ErrorIs(t, err, os.ErrNotExist, "read only entry should be removed")
@@ -137,7 +137,7 @@ func TestCleanup(t *testing.T) {
 		// Levels(8) scans 8 levels inside the candidate. old file inside the directory 8 levels inside (depth 9 from root); that dir gets SkipDir'd so old.txt is never visited
 		touch(t, filepath.Join(cacheDir, "candidate", "1", "2", "3", "4", "5", "6", "7", "8", "old.txt"), 31*24*time.Hour)
 
-		ws.Cleanup(ctx)
+		ws.Cleanup(ctx, false)
 
 		_, err := os.Stat(filepath.Join(cacheDir, "candidate"))
 		require.NoError(t, err, "candidate should be kept: old file is beyond scan depth")
@@ -152,6 +152,6 @@ func TestCleanup(t *testing.T) {
 			CacheDirWazero: t.TempDir(),
 		}
 
-		require.NotPanics(t, func() { ws.Cleanup(ctx) })
+		require.NotPanics(t, func() { ws.Cleanup(ctx, false) })
 	})
 }

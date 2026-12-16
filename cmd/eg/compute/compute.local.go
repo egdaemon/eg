@@ -119,7 +119,7 @@ func (t local) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, hotswapbin *cm
 		log.Println("debug enabled", ws.Root)
 	}
 
-	defer ws.Cleanup(context.Background())
+	defer ws.Cleanup(context.Background(), t.Debug)
 
 	if repo, err = git.PlainOpen(ws.WorkingDir); err != nil {
 		return errorsx.Wrapf(err, "unable to open git repository: %s", ws.WorkingDir)

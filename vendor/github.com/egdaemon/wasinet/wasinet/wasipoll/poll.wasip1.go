@@ -48,7 +48,7 @@ var (
 )
 
 // pump is the only goroutine that talks to the host about readiness. It parks on a channel while no
-// waiter is armed (so an idle guest only wakes for its own timers) and ticks every 5ms while any is.
+// waiter is armed (so an idle guest only wakes for its own timers) and ticks every 1ms while any is.
 func pump() {
 	// the host writes handles as 4 bytes each, a Handle is 8 in guest memory (GOARCH=wasm has 64 bit pointers).
 	var buf [128]uint32
@@ -58,13 +58,13 @@ func pump() {
 			<-kick
 		}
 
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(time.Millisecond)
 
 		for {
 			n := poll_drain(unsafe.Pointer(&buf[0]), uint32(len(buf)))
 			for _, h := range buf[:n] {
-				w := (*waiter)(unsafe.Pointer(uintptr(h)))
-				w.mu.Lock() // the waiter holds this until it is inside Wait: no lost wake, and it cannot return before we unlock.
+				w := (*waiter)(unsafe.Pointer(uintptr(h))) //nolint:govet // h is the address of a live heap waiter.
+				w.mu.Lock()                                // the waiter holds this until it is inside Wait: no lost wake, and it cannot return before we unlock.
 				w.fired = true
 				w.c.Broadcast()
 				w.mu.Unlock()

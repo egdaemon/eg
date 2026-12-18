@@ -5,7 +5,7 @@ go 1.27.2
 require (
 	cloud.google.com/go/secretmanager v1.22.0
 	github.com/egdaemon/eg v0.0.0-20261201202834-8397e3166d1e
-	github.com/egdaemon/wasinet/wasinet v0.0.0-20261218150714-90247a76f03c
+	github.com/egdaemon/wasinet/wasinet v0.0.0-20261218152405-c7faf9596bf5
 	github.com/jackc/pgx/v5 v5.13.0
 	golang.org/x/time v0.16.0
 	google.golang.org/api v0.307.0
@@ -28,7 +28,7 @@ require (
 	github.com/egdaemon/duckproxy v0.0.0-20261120193429-c2b61b872b69 // indirect
 	github.com/egdaemon/sh/v3 v3.14.1-0.20261103040545-e33e887fd27a // indirect
 	github.com/egdaemon/sh/x v0.0.0-20261105220106-700f29e4a1a9 // indirect
-	github.com/egdaemon/wasinet/wazeronet v0.0.0-20261218150714-90247a76f03c // indirect
+	github.com/egdaemon/wasinet/wazeronet v0.0.0-20261218152405-c7faf9596bf5 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
 	github.com/envoyproxy/go-control-plane/envoy v1.39.0 // indirect
 	github.com/felixge/fgprof v0.9.5 // indirect

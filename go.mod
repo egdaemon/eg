@@ -32,8 +32,8 @@ require (
 	github.com/egdaemon/go-nfs v0.0.5-0.20261204165052-d3098ae29256
 	github.com/egdaemon/sh/v3 v3.14.1-0.20261103040545-e33e887fd27a
 	github.com/egdaemon/sh/x v0.0.0-20261105220106-700f29e4a1a9
-	github.com/egdaemon/wasinet/wasinet v0.0.0-20261218150714-90247a76f03c
-	github.com/egdaemon/wasinet/wazeronet v0.0.0-20261218150714-90247a76f03c
+	github.com/egdaemon/wasinet/wasinet v0.0.0-20261218152405-c7faf9596bf5
+	github.com/egdaemon/wasinet/wazeronet v0.0.0-20261218152405-c7faf9596bf5
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-git/go-git/v6 v6.0.0-beta.1

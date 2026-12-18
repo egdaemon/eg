@@ -609,6 +609,8 @@ github.com/egdaemon/sh/v3/syntax
 # github.com/egdaemon/sh/x v0.0.0-20261105220106-700f29e4a1a9
 ## explicit; go 1.26.0
 github.com/egdaemon/sh/x/coreutils
+# github.com/egdaemon/wasinet/wasinet v0.0.0-20261125170832-89188e153bcf
+## explicit; go 1.26.0
 # github.com/egdaemon/wasinet/wasinet v0.0.0-20261218160301-039db258f50e
 ## explicit; go 1.26.0
 github.com/egdaemon/wasinet/wasinet

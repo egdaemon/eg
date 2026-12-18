@@ -5,6 +5,7 @@ go 1.27.2
 require (
 	charm.land/huh/v2 v2.0.3
 	charm.land/lipgloss/v2 v2.0.1
+	cloud.google.com/go/auth v0.24.1-0.20261001053825-dbc26066f70a
 	cloud.google.com/go/secretmanager v1.22.0
 	github.com/Code-Hex/vz/v3 v3.8.0
 	github.com/KimMachineGun/automemlimit v1.0.1
@@ -31,8 +32,8 @@ require (
 	github.com/egdaemon/go-nfs v0.0.5-0.20261204165052-d3098ae29256
 	github.com/egdaemon/sh/v3 v3.14.1-0.20261103040545-e33e887fd27a
 	github.com/egdaemon/sh/x v0.0.0-20261105220106-700f29e4a1a9
-	github.com/egdaemon/wasinet/wasinet v0.0.0-20261125170832-89188e153bcf
-	github.com/egdaemon/wasinet/wazeronet v0.0.0-20261125170832-89188e153bcf
+	github.com/egdaemon/wasinet/wasinet v0.0.0-20261218150714-90247a76f03c
+	github.com/egdaemon/wasinet/wazeronet v0.0.0-20261218150714-90247a76f03c
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-git/go-billy/v5 v5.9.2
 	github.com/go-git/go-git/v6 v6.0.0-beta.1
@@ -96,7 +97,6 @@ require (
 	capnproto.org/go/capnp/v3 v3.1.0-alpha.2 // indirect
 	charm.land/bubbles/v2 v2.0.0 // indirect
 	charm.land/bubbletea/v2 v2.0.2 // indirect
-	cloud.google.com/go/auth v0.24.1-0.20261001053825-dbc26066f70a // indirect
 	cloud.google.com/go/auth/oauth2adapt v0.3.0 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	cloud.google.com/go/iam v1.13.0 // indirect

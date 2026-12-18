@@ -14,6 +14,7 @@ import (
 	"github.com/egdaemon/wasinet/wasinet/ffierrors"
 	"github.com/egdaemon/wasinet/wasinet/internal/errorsx"
 	"github.com/egdaemon/wasinet/wasinet/stdlib/wasip1syscall"
+	"github.com/egdaemon/wasinet/wasinet/wasipoll"
 )
 
 const (
@@ -41,6 +42,8 @@ type netFD struct {
 	family       int
 	sotype       int
 	disconnected atomic.Bool
+	rdeadline    atomic.Int64 // unix nanoseconds, zero is no deadline
+	wdeadline    atomic.Int64 // unix nanoseconds, zero is no deadline
 	net          string
 	laddr        net.Addr
 	raddr        net.Addr
@@ -137,8 +140,16 @@ func (fd *netFD) accept() (netfd *netFD, err error) {
 			}
 
 			switch ffierrors.Errno(err) {
-			case syscall.EINTR, syscall.EAGAIN:
-				runtime.Gosched()
+			case syscall.EINTR:
+			case syscall.EAGAIN:
+				timeout := 3 * wasipoll.Frequency
+				if ns := fd.rdeadline.Load(); ns != 0 {
+					timeout = time.Until(time.Unix(0, ns))
+				}
+
+				if err = wasipoll.Wait(timeout, fd.sysfd, wasipoll.Read); err != nil {
+					return -1, err
+				}
 			default:
 				return -1, err
 			}
@@ -213,8 +224,16 @@ func (fd *netFD) Read(p []byte) (n int, err error) {
 			}
 
 			switch ffierrors.Errno(err) {
-			case syscall.EINTR, syscall.EAGAIN:
-				runtime.Gosched()
+			case syscall.EINTR:
+			case syscall.EAGAIN:
+				timeout := 3 * wasipoll.Frequency
+				if ns := fd.rdeadline.Load(); ns != 0 {
+					timeout = time.Until(time.Unix(0, ns))
+				}
+
+				if err = wasipoll.Wait(timeout, fd.sysfd, wasipoll.Read); err != nil {
+					return 0, err
+				}
 			default:
 				return 0, err
 			}
@@ -242,8 +261,17 @@ func (fd *netFD) Write(p []byte) (nn int, err error) {
 		n, err = wasip1syscall.SendToSingle(fd.sysfd, p[nn:], nil, fd.rsockaddr, 0)
 		nn += n
 		switch ffierrors.Errno(err) {
-		case syscall.EINTR, syscall.EAGAIN:
-			runtime.Gosched()
+		case syscall.EINTR:
+			continue
+		case syscall.EAGAIN:
+			timeout := 3 * wasipoll.Frequency
+			if ns := fd.wdeadline.Load(); ns != 0 {
+				timeout = time.Until(time.Unix(0, ns))
+			}
+
+			if err = wasipoll.Wait(timeout, fd.sysfd, wasipoll.Write); err != nil {
+				return nn, err
+			}
 			continue
 		}
 
@@ -289,8 +317,16 @@ func (fd *netFD) readMsg(b, oob []byte) (n, oobn int, flags int, rsa wasip1sysca
 			}
 
 			switch ffierrors.Errno(err) {
-			case syscall.EINTR, syscall.EAGAIN:
-				runtime.Gosched()
+			case syscall.EINTR:
+			case syscall.EAGAIN:
+				timeout := 3 * wasipoll.Frequency
+				if ns := fd.rdeadline.Load(); ns != 0 {
+					timeout = time.Until(time.Unix(0, ns))
+				}
+
+				if err = wasipoll.Wait(timeout, fd.sysfd, wasipoll.Read); err != nil {
+					return n, int(rflags), rsa, err
+				}
 			default:
 				return n, int(rflags), rsa, err
 			}
@@ -327,6 +363,18 @@ func (fd *netFD) dup() (f *os.File, err error) {
 
 // wasip1syscall.SO_RCVTIMEO
 func setDeadlineImpl(fd *netFD, t time.Time, mode uint32) error {
+	var ns int64
+	if !t.IsZero() {
+		ns = t.UnixNano()
+	}
+
+	switch mode {
+	case wasip1syscall.SO_RCVTIMEO:
+		fd.rdeadline.Store(ns)
+	case wasip1syscall.SO_SNDTIMEO:
+		fd.wdeadline.Store(ns)
+	}
+
 	var d time.Duration
 	if !t.IsZero() {
 		d = time.Until(t)

@@ -4,13 +4,19 @@ package wazeronet
 
 import (
 	"context"
+	"encoding/binary"
+	"syscall"
+	"time"
 
+	"github.com/egdaemon/wasinet/wasinet/wasipoll"
 	"github.com/egdaemon/wasinet/wasinet/wnetruntime"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
+	"golang.org/x/sys/unix"
 )
 
 func Module(runtime wazero.Runtime, wnet wnetruntime.Socket) wazero.HostModuleBuilder {
+	p := wasipoll.New()
 	return runtime.NewHostModuleBuilder(wnetruntime.Namespace).
 		NewFunctionBuilder().WithFunc(func(
 		ctx context.Context,
@@ -141,11 +147,44 @@ func Module(runtime wazero.Runtime, wnet wnetruntime.Socket) wazero.HostModuleBu
 		NewFunctionBuilder().WithFunc(func(
 		ctx context.Context, m api.Module, fd, how int32,
 	) uint32 {
-		return uint32(wnetruntime.SocketShutdown(wnet.Shutdown)(ctx, Memory(m.Memory()), fd, how))
+		errno := uint32(wnetruntime.SocketShutdown(wnet.Shutdown)(ctx, Memory(m.Memory()), fd, how))
+		if how == unix.SHUT_RDWR { // the host closes the fd, see wnetruntime Shutdown.
+			p.Closed(int(fd))
+		}
+		return errno
 	}).Export("sock_shutdown").
 		NewFunctionBuilder().WithFunc(func(
 		ctx context.Context, m api.Module, fd int32, nfd uint32, addrptr uint32, addrlen uint32,
 	) uint32 {
 		return uint32(wnetruntime.SocketAccept(wnet.Accept)(ctx, Memory(m.Memory()), fd, uintptr(nfd), uintptr(addrptr), addrlen))
-	}).Export("sock_accept")
+	}).Export("sock_accept").
+		NewFunctionBuilder().WithFunc(func(
+		ctx context.Context, m api.Module, timeoutns int64, h uint32, fd int32, ev uint32, readyptr uint32,
+	) uint32 {
+		ready, err := p.Arm(time.Duration(timeoutns), int(fd), wasipoll.Event(ev), wasipoll.Handle(h))
+		if err != nil {
+			return uint32(syscall.EBADF)
+		}
+		var out [4]byte
+		if ready {
+			binary.LittleEndian.PutUint32(out[:], 1)
+		}
+		if !m.Memory().Write(readyptr, out[:]) {
+			return uint32(syscall.EFAULT)
+		}
+		return 0
+	}).Export("poll_oneoff").
+		NewFunctionBuilder().WithFunc(func(
+		ctx context.Context, m api.Module, buf uint32, max uint32,
+	) uint32 {
+		hs := p.Drain(int(max))
+		out := make([]byte, 4*len(hs))
+		for i, h := range hs {
+			binary.LittleEndian.PutUint32(out[4*i:], uint32(h))
+		}
+		if !m.Memory().Write(buf, out) {
+			return 0
+		}
+		return uint32(len(hs))
+	}).Export("poll_drain")
 }

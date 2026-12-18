@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/davecgh/go-spew/spew"
 	"github.com/egdaemon/eg"
@@ -390,7 +391,10 @@ func (t runner) perform(ctx context.Context, wshost workspaces.Context, runid, p
 		outpw,
 	).WithFSConfig(
 		wazerofs,
-	).WithSysNanotime().WithSysWalltime().WithRandSource(rand.Reader)
+	).WithSysNanotime().WithSysWalltime().WithRandSource(rand.Reader).WithNanosleep(func(ns int64) {
+		// wazero's default is a no-op, which makes an idle guest spin on poll_oneoff.
+		time.Sleep(time.Duration(ns))
+	})
 	mcfg = t.modulenv(mcfg, wshost, path)
 
 	wasienv, err := wasi_snapshot_preview1.NewBuilder(runtime).Instantiate(ctx)

@@ -4,8 +4,8 @@ go 1.27.2
 
 require (
 	cloud.google.com/go/secretmanager v1.22.0
-	github.com/egdaemon/eg v0.0.0-20261201202834-8397e3166d1e
-	github.com/egdaemon/wasinet/wasinet v0.0.0-20261125170832-89188e153bcf
+	github.com/egdaemon/eg v0.0.0-20261223095730-4fb43f9ee025
+	github.com/egdaemon/wasinet/wasinet v0.0.0-20261218160301-039db258f50e
 	github.com/jackc/pgx/v5 v5.13.0
 	golang.org/x/time v0.16.0
 	google.golang.org/api v0.307.0
@@ -17,7 +17,6 @@ require (
 	cloud.google.com/go/auth/oauth2adapt v0.3.0 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	cloud.google.com/go/iam v1.13.0 // indirect
-	github.com/KimMachineGun/automemlimit v1.0.1 // indirect
 	github.com/Masterminds/squirrel v1.5.4 // indirect
 	github.com/Microsoft/go-winio v0.6.3 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
@@ -61,7 +60,6 @@ require (
 	github.com/mfridman/interpolate v0.0.2 // indirect
 	github.com/onsi/ginkgo/v2 v2.29.0 // indirect
 	github.com/onsi/gomega v1.41.0 // indirect
-	github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58 // indirect
 	github.com/pierrec/lz4/v4 v4.1.33 // indirect
 	github.com/pjbgf/sha1cd v0.7.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect

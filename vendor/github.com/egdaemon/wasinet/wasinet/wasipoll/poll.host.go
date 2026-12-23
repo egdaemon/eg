@@ -49,7 +49,11 @@ func New() *Poller {
 // timeout > 0, it arms a watch that queues h once. A timeout is required to arm: a watch the guest
 // waits on must always end.
 func (t *Poller) Arm(timeout time.Duration, fd int, ev Event, h Handle) (ready bool, err error) {
-	var events int16 = unix.POLLIN
+	var (
+		events int16 = unix.POLLIN
+		fds    [2]int
+	)
+
 	if ev == Write {
 		events = unix.POLLOUT
 	}
@@ -91,14 +95,13 @@ func (t *Poller) Arm(timeout time.Duration, fd int, ev Event, h Handle) (ready b
 		return false, nil
 	}
 
-	var pipe [2]int
-	if err = unix.Pipe2(pipe[:], unix.O_NONBLOCK|unix.O_CLOEXEC); err != nil {
+	if err = pipe(fds[:]); err != nil {
 		t.watches = t.watches[:len(t.watches)-1]
 		return false, err
 	}
 
-	t.running, t.wake = true, pipe[1]
-	go t.run(pipe[0])
+	t.running, t.wake = true, fds[1]
+	go t.run(fds[0])
 	return false, nil
 }
 

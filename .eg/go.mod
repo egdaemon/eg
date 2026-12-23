@@ -5,7 +5,7 @@ go 1.27.2
 require (
 	cloud.google.com/go/secretmanager v1.22.0
 	github.com/egdaemon/eg v0.0.0-20261223095730-4fb43f9ee025
-	github.com/egdaemon/wasinet/wasinet v0.0.0-20261218160301-039db258f50e
+	github.com/egdaemon/wasinet/wasinet v0.0.0-20261223194812-312511596a79
 	github.com/jackc/pgx/v5 v5.13.0
 	golang.org/x/time v0.16.0
 	google.golang.org/api v0.307.0

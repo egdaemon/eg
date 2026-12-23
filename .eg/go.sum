@@ -66,6 +66,8 @@ github.com/egdaemon/sh/x v0.0.0-20261105220106-700f29e4a1a9 h1:eAdpsqf90sDDfpwJe
 github.com/egdaemon/sh/x v0.0.0-20261105220106-700f29e4a1a9/go.mod h1:fJ7Tj6v7oj9TNesarHyi0HfgeR8zDfRu9B5f4JUS4zk=
 github.com/egdaemon/wasinet/wasinet v0.0.0-20261218160301-039db258f50e h1:h3JiLwHGpzP4Ms6PbHJv4a/dXcgkGVA5gq17v+kNAes=
 github.com/egdaemon/wasinet/wasinet v0.0.0-20261218160301-039db258f50e/go.mod h1:2/G25/idU+fUZa8vElMrvgKi2RRkNM/0z0hHRsIfvkQ=
+github.com/egdaemon/wasinet/wasinet v0.0.0-20261223194812-312511596a79 h1:3XDC9mx7fVHzSsB/JEjb6C91JtW5KG1oE1VvOl8nRXI=
+github.com/egdaemon/wasinet/wasinet v0.0.0-20261223194812-312511596a79/go.mod h1:2/G25/idU+fUZa8vElMrvgKi2RRkNM/0z0hHRsIfvkQ=
 github.com/egdaemon/wasinet/wazeronet v0.0.0-20261218160301-039db258f50e h1:ChWDZ1eWvZVaLYl/mOyZc870PdXCW+0VE4/7CHcCojE=
 github.com/emirpasic/gods v1.18.1 h1:FXtiHYKDGKCW2KzwZKx0iC0PQmdlorYgdFG9jPXJ1Bc=
 github.com/emirpasic/gods v1.18.1/go.mod h1:8tpGGwCnJ5H4r6BWwaV6OrWmMoPhUl5jm/FMNAnJvWQ=

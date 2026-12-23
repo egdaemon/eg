@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/egdaemon/eg/internal/httpx"
 	"github.com/stretchr/testify/require"
@@ -30,7 +32,7 @@ func TestPushClientEnqueue(t *testing.T) {
 			require.Equal(t, "scheduled workload - nightly", body.Enqueue.Description)
 			require.Equal(t, "git@example.com:o/r.git", body.Enqueue.VcsURI)
 			require.Equal(t, "release/eg/debian", body.Enqueue.Entry)
-			require.Equal(t, "3600000", body.Enqueue.TTL)
+			require.Equal(t, strconv.FormatInt(int64(time.Hour), 10), body.Enqueue.TTL)
 			require.Equal(t, []string{"gcpsm://p/s"}, body.Enqueue.SecretURIs)
 			_, _ = w.Write([]byte(`{"enqueued":{"id":"w1","entrypoint":"release/eg/debian"}}`))
 		}))
@@ -40,7 +42,7 @@ func TestPushClientEnqueue(t *testing.T) {
 			Description: "scheduled workload - nightly",
 			VcsUri:      "git@example.com:o/r.git",
 			Entry:       "release/eg/debian",
-			Ttl:         3600000,
+			Ttl:         uint64(time.Hour),
 			SecretUris:  []string{"gcpsm://p/s"},
 		})
 		require.NoError(t, err)

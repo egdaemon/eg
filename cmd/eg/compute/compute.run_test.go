@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -47,7 +48,7 @@ func TestRunEnqueue(t *testing.T) {
 		require.NoError(t, run{VCS: cmdopts.VCS{VcsURI: "https://example.com/r.git"}, Name: "release/eg/debian"}.enqueue(t.Context(), srv.Client()))
 		require.Contains(t, enqueued, `"description":"scheduled workload - debian"`)
 		require.Contains(t, enqueued, `"entrypoint":"release/eg/debian"`)
-		require.Contains(t, enqueued, `"ttl":"3600000"`)
+		require.Contains(t, enqueued, `"ttl":"`+strconv.FormatInt(int64(time.Hour), 10)+`"`)
 		require.Contains(t, enqueued, `"cores":"4"`)
 	})
 

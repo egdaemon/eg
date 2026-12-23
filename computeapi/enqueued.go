@@ -2,7 +2,6 @@ package computeapi
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/egdaemon/eg/internal/langx"
 	"github.com/egdaemon/eg/internal/stringsx"
@@ -22,15 +21,15 @@ func OptionVCSCommit(commitish ...string) EnqueueOption {
 }
 
 // EnqueueFromSchedule the workload the scheduler enqueues for the schedule when it is due, enqueue it with PushClient.Enqueue
-// to run it now. the id and account are left for the control plane to assign. the schedule's ttl is nanoseconds
-// while the queue takes milliseconds, and an unset architecture and os default to amd64 and linux.
+// to run it now. the id and account are left for the control plane to assign. the ttl is nanoseconds
+// on both the schedule and the queue, and an unset architecture and os default to amd64 and linux.
 func EnqueueFromSchedule(s *schedules.Schedule, options ...EnqueueOption) *Enqueued {
 	e := langx.Clone(Enqueued{
 		Description: fmt.Sprintf("scheduled workload - %s", s.GetDescription()),
 		Cores:       s.GetCores(),
 		Memory:      s.GetMemory(),
 		Vram:        s.GetVram(),
-		Ttl:         uint64(time.Duration(s.GetTtl()) / time.Millisecond),
+		Ttl:         s.GetTtl(),
 		Arch:        stringsx.FirstNonBlank(s.GetArch(), "amd64"),
 		Os:          stringsx.FirstNonBlank(s.GetOs(), "linux"),
 		VcsUri:      s.GetVcsUri(),

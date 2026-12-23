@@ -199,7 +199,7 @@ func (t c8sUpload) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, ident *cmd
 		Description: fmt.Sprintf("container workload - %s", t.Containerfile),
 		AllowShared: t.HostedCompute,
 		Entry:       filepath.Base(entry.Path),
-		Ttl:         uint64(t.RuntimeResources.TTL.Milliseconds()),
+		Ttl:         uint64(t.RuntimeResources.TTL),
 		Cores:       t.RuntimeResources.Cores,
 		Memory:      uint64(langx.FirstNonZero(t.RuntimeResources.Memory, 8*bytesx.GiB)),
 		Arch:        t.RuntimeResources.Arch,

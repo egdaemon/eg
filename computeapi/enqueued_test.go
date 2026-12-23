@@ -34,7 +34,7 @@ func TestEnqueueFromSchedule(t *testing.T) {
 		require.Equal(t, uint64(4), enq.GetCores())
 		require.Equal(t, uint64(8<<30), enq.GetMemory())
 		require.Equal(t, uint64(2), enq.GetVram())
-		require.Equal(t, uint64(time.Hour/time.Millisecond), enq.GetTtl())
+		require.Equal(t, uint64(time.Hour), enq.GetTtl())
 		require.Equal(t, "amd64", enq.GetArch())
 		require.Equal(t, "linux", enq.GetOs())
 		require.Equal(t, []string{"gpu"}, enq.GetLabels())

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -28,6 +29,7 @@ import (
 	"github.com/egdaemon/eg/internal/testx"
 	"github.com/egdaemon/eg/internal/uuidx"
 	"github.com/egdaemon/eg/runners"
+	"github.com/golang-jwt/jwt/v4"
 	"github.com/stretchr/testify/require"
 )
 
@@ -103,6 +105,62 @@ func TestQueue(t *testing.T) {
 		running, err := os.ReadDir(dirs.Running)
 		require.NoError(t, err)
 		require.Empty(t, running)
+	})
+
+	t.Run("discards_a_workload_whose_access_token_expired", func(t *testing.T) {
+		// regression: a workload recovered after its token expired could never fetch credentials or be completed.
+		dirs := runners.NewSpoolDir(t.TempDir())
+		uid := uuidx.NewV4()
+		workdir := filepath.Dir(createTestWorkload(t, dirs.Queued, uid, "entry.wasm", testx.Read(testx.Fixture("example.1.wasm"))))
+		expired, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(-time.Hour))}).SignedString([]byte("secret"))
+		require.NoError(t, err)
+		metadata := map[string]any{}
+		encoded, err := os.ReadFile(filepath.Join(workdir, "metadata.json"))
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(encoded, &metadata))
+		metadata["access_token"] = expired
+		encoded, err = json.Marshal(metadata)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(workdir, "metadata.json"), encoded, 0644))
+
+		rm := runners.NewResourceManager(runners.NewRuntimeResources())
+		reload := make(chan error, 1)
+		ctx, done := context.WithTimeout(t.Context(), 2*time.Second)
+		defer done()
+		c := completion{done: func(error) {}}
+		err = runners.RunOne(ctx, 99, 0, httpx.NewFixedStatusClient(http.StatusNotImplemented), rm, &dirs, reload, runners.QueueOptionCompletion(&c))
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.Equal(t, 0, c.calls)
+
+		_, err = dirs.Dequeue()
+		require.ErrorIs(t, err, io.EOF)
+		running, err := os.ReadDir(dirs.Running)
+		require.NoError(t, err)
+		require.Empty(t, running)
+	})
+
+	t.Run("runs_a_workload_whose_access_token_is_still_valid", func(t *testing.T) {
+		dirs := runners.NewSpoolDir(t.TempDir())
+		uid := uuidx.NewV4()
+		workdir := filepath.Dir(createTestWorkload(t, dirs.Queued, uid, "entry.wasm", testx.Read(testx.Fixture("example.1.wasm"))))
+		valid, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}).SignedString([]byte("secret"))
+		require.NoError(t, err)
+		metadata := map[string]any{}
+		encoded, err := os.ReadFile(filepath.Join(workdir, "metadata.json"))
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(encoded, &metadata))
+		metadata["access_token"] = valid
+		encoded, err = json.Marshal(metadata)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(workdir, "metadata.json"), encoded, 0644))
+
+		rm := runners.NewResourceManager(runners.NewRuntimeResources())
+		reload := make(chan error, 1)
+		ctx, done := context.WithCancelCause(t.Context())
+		c := completion{done: done}
+		err = runners.RunOne(ctx, 99, 0, httpx.NewFixedStatusClient(http.StatusNotImplemented), rm, &dirs, reload, runners.QueueOptionCompletion(&c))
+		require.ErrorIs(t, err, context.Canceled)
+		require.Equal(t, uid.String(), c.id)
 	})
 
 	t.Run("mounts_an_entry_nested_in_the_archive", func(t *testing.T) {

@@ -102,6 +102,23 @@ func Signed(jwtsecret []byte, t jwt.Claims) (signed string, err error) {
 	return UnsafeSigned(jwtsecret, t)
 }
 
+// Expired reports whether the token has passed its expiry. the signature is not checked, only the party holding the
+// secret can verify it, this only avoids using a token that is known to be rejected. tokens that are blank,
+// malformed or never expire are not considered expired.
+func Expired(encoded string) bool {
+	var claims jwt.RegisteredClaims
+
+	if encoded == "" {
+		return false
+	}
+
+	if _, _, err := jwt.NewParser().ParseUnverified(encoded, &claims); err != nil {
+		return false
+	}
+
+	return claims.ExpiresAt != nil && time.Now().After(claims.ExpiresAt.Time)
+}
+
 func BearerFromHTTPContext(ctx context.Context, r *http.Request, jwtsecret JWTSecretSource, t jwt.Claims) (_ string, err error) {
 	encoded := r.Header.Get(mdkey)
 	return encoded, Validate(jwtsecret, encoded, t)

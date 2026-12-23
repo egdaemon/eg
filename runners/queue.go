@@ -36,6 +36,7 @@ import (
 	"github.com/egdaemon/eg/internal/gitx"
 	"github.com/egdaemon/eg/internal/httpx"
 	"github.com/egdaemon/eg/internal/iox"
+	"github.com/egdaemon/eg/internal/jwtx"
 	"github.com/egdaemon/eg/internal/langx"
 	"github.com/egdaemon/eg/internal/md5x"
 	"github.com/egdaemon/eg/internal/numericx"
@@ -511,6 +512,15 @@ func beginwork(ctx context.Context, md metadata, dir string) state {
 	}
 
 	log.Println("metadata", workload.Enqueued.Id)
+
+	// the access token is issued once, when the control plane hands the workload over. a workload that outlived it,
+	// for example one recovered after the runner was down, can neither fetch its credentials nor be completed,
+	// the control plane requeues it once its ttl is exceeded.
+	if jwtx.Expired(workload.AccessToken) {
+		log.Println("workload access token expired, discarding", workload.Enqueued.Id)
+		errorsx.Log(errorsx.Wrap(md.dirs.Discard(dir), "failed to clear expired workload"))
+		return idle(md)
+	}
 
 	bucket, err := NewCacheResolution(*md.dirs, cachedirs).Claim(ctx, cachebuckets(workload.Enqueued), dir)
 	if errors.Is(err, ErrRepoBlocked) {

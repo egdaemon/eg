@@ -19,3 +19,10 @@ func AgentOptionGcloudCredentials(ctx context.Context, envb *envx.Builder, path 
 
 	return AgentOptionNoop
 }
+
+// MachineOptionGcloudCredentials configures a local machine run to use the application default credentials at path,
+// as AgentOptionGcloudCredentials configures a container.
+func MachineOptionGcloudCredentials(ctx context.Context, envb *envx.Builder, path string) MachineOption {
+	AgentOptionGcloudCredentials(ctx, envb, path)
+	return MachineOptionNoop
+}

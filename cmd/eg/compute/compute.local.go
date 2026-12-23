@@ -273,16 +273,15 @@ func (t local) podman(ctx context.Context, ws workspaces.Context, uid uuidx.UUID
 		cgroups                         = envx.Toggle(runners.AgentOptionNoop, runners.AgentOptionCommandLine("--cgroups", envx.String("", eg.EnvComputeRunnerCgroups)), envx.String("", eg.EnvComputeRunnerCgroups) != "") // explicit podman --cgroups mode, otherwise podman's default.
 		mountegbin  runners.AgentOption = runners.AgentOptionEGBin(errorsx.Must(exec.LookPath(os.Args[0])))
 		platform                        = podmanx.AutoPlatform(t.Arch)
+		gcppath                         = t.gcpcredentials()
 	)
 
 	if t.Dirty {
 		mounthome = runners.AgentOptionAutoMountHome(homedir)
 	}
 
-	if t.GCPAuto {
-		gcpcreds = runners.AgentOptionGcloudCredentials(ctx, envb, envx.String(userx.DefaultConfigDirectory("gcloud", "application_default_credentials.json"), eg.EnvGoogleApplicationCredentials))
-	} else if stringsx.Present(t.GCP) {
-		gcpcreds = runners.AgentOptionGcloudCredentials(ctx, envb, t.GCP)
+	if stringsx.Present(gcppath) {
+		gcpcreds = runners.AgentOptionGcloudCredentials(ctx, envb, gcppath)
 	}
 
 	if gpu, err = runners.AgentOptionGPU(t.gpu()); err != nil {
@@ -361,6 +360,15 @@ func (t local) podman(ctx context.Context, ws workspaces.Context, uid uuidx.UUID
 	return container{ctx: pctx, ws: ws, uid: uid, agent: ragent, image: imagename}, nil
 }
 
+// gcpcredentials is the path of the application default credentials provided to the workload, blank when none are.
+func (t local) gcpcredentials() string {
+	if t.GCPAuto {
+		return envx.String(userx.DefaultConfigDirectory("gcloud", "application_default_credentials.json"), eg.EnvGoogleApplicationCredentials)
+	}
+
+	return t.GCP
+}
+
 // containerfile is the Containerfile of the workload's root container, blank for the default root container.
 func (t local) containerfile() (path string, err error) {
 	path, _, err = runners.LocateContainerfile(t.Dir, filepath.Join(t.Dir, t.ModuleDir), filepath.Join(t.Dir, t.ModuleDir, t.Name), t.Containerfile, t.Name, t.DefaultModule)
@@ -372,7 +380,9 @@ func (t local) containerfile() (path string, err error) {
 func (t local) machine(c *http.Client, uri string) runners.BFn {
 	return func(ctx context.Context, ws workspaces.Context, _ uuidx.UUID, canonicaluri string, envb *envx.Builder) (_ runners.T, err error) {
 		var (
-			containers = userx.DefaultCacheDirectory("egvm", runners.ContainersVolume(canonicaluri))
+			containers                       = userx.DefaultCacheDirectory("egvm", runners.ContainersVolume(canonicaluri))
+			gcppath                          = t.gcpcredentials()
+			gcpcreds   runners.MachineOption = runners.MachineOptionNoop
 			release    string
 		)
 
@@ -394,6 +404,10 @@ func (t local) machine(c *http.Client, uri string) runners.BFn {
 
 		if err = t.Mounts.RemapEnviron(envb); err != nil {
 			return nil, err
+		}
+
+		if stringsx.Present(gcppath) {
+			gcpcreds = runners.MachineOptionGcloudCredentials(ctx, envb, gcppath)
 		}
 
 		vmopts := []egvm.Option{
@@ -422,6 +436,7 @@ func (t local) machine(c *http.Client, uri string) runners.BFn {
 		return runners.NewMachine(ctx, c, ws, uri, log.Writer(),
 			runners.MachineOptionVM(vmopts...),
 			runners.MachineOptionLocalGPGAgent(ctx, envb),
+			gcpcreds,
 			machineegbin(),
 		)
 	}

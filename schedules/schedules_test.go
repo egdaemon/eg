@@ -42,11 +42,11 @@ func TestCreate(t *testing.T) {
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 			require.Equal(t, "1d", body.Schedule.Cron)
 			require.Equal(t, "tests/stress", body.Schedule.Entry)
-			require.Equal(t, "3600000", body.Schedule.TTL)
+			require.Equal(t, strconv.FormatInt(int64(time.Hour), 10), body.Schedule.TTL)
 			fmt.Fprint(w, `{"schedule":{"id":"s1","cron":"1d","entrypoint":"tests/stress","nextrun_at":"2026-10-17T00:00:00Z"}}`)
 		})
 
-		s, err := schedules.Create(t.Context(), c, &schedules.Schedule{Cron: "1d", Entry: "tests/stress", Ttl: 3600000})
+		s, err := schedules.Create(t.Context(), c, &schedules.Schedule{Cron: "1d", Entry: "tests/stress", Ttl: uint64(time.Hour)})
 		require.NoError(t, err)
 		require.Equal(t, "s1", s.GetId())
 		require.Equal(t, "2026-10-17T00:00:00Z", s.GetNextrunAt())

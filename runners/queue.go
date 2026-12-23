@@ -907,8 +907,9 @@ func (t statecompleted) Update(ctx context.Context) state {
 		return discard(t.workload, t.metadata, t.bucket, idle(t.metadata))
 	}
 
-	if err = t.metadata.completion.Upload(computeapi.ContextWithCompletionToken(ctx, t.completiontoken()), t.workload.Id, t.duration, t.cause, logs, analytics); httpx.IsStatusError(err, http.StatusNotFound) != nil {
-		// means we already uploaded the results.
+	if err = t.metadata.completion.Upload(computeapi.ContextWithCompletionToken(ctx, t.completiontoken()), t.workload.Id, t.duration, t.cause, logs, analytics); httpx.IsStatusError(err, http.StatusNotFound, http.StatusForbidden) != nil {
+		// not found means we already uploaded the results, forbidden means the access token is invalid or expired
+		// and will never be accepted, retrying forever would just spin.
 		return discard(t.workload, t.metadata, t.bucket, idle(t.metadata))
 	} else if err != nil {
 		return failure(t.metadata, errorsx.Wrapf(err, "unable to upload completion: %s", t.workload.Id), newdelay(backoff.RandomFromRange(time.Second), t))

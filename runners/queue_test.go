@@ -45,14 +45,21 @@ func repoBuckets(accountID, vcsURI string, n int) []string {
 }
 
 type completion struct {
-	done context.CancelCauseFunc
-	id   string
-	d    time.Duration
+	done  context.CancelCauseFunc
+	id    string
+	d     time.Duration
+	err   error
+	calls int
 }
 
 func (t *completion) Upload(ctx context.Context, id string, duration time.Duration, cause error, logs io.Reader, analytics io.Reader) (err error) {
 	t.id = id
 	t.d = duration
+	t.calls++
+	if t.err != nil {
+		return t.err
+	}
+
 	t.done(cause)
 	return nil
 }
@@ -76,6 +83,26 @@ func TestQueue(t *testing.T) {
 		require.NoError(t, computex.EntryFindByID(t.Context(), db, uid.String()).Scan(&entry))
 		require.Equal(t, filepath.Join(logs, uid.String()+".log"), entry.LogsPath)
 		require.FileExists(t, entry.LogsPath)
+	})
+
+	t.Run("discards_the_workload_when_the_completion_is_forbidden", func(t *testing.T) {
+		// regression: an expired access token is rejected with a 403 forever, the runner used to keep the workload and retry.
+		dirs := runners.NewSpoolDir(t.TempDir())
+		createTestWorkload(t, dirs.Queued, uuidx.NewV4(), "entry.wasm", testx.Read(testx.Fixture("example.1.wasm")))
+		rm := runners.NewResourceManager(runners.NewRuntimeResources())
+		reload := make(chan error, 1)
+		// a retry is delayed by less than a second, so a runner that keeps the workload uploads it again within the window.
+		ctx, done := context.WithTimeout(t.Context(), 3*time.Second)
+		defer done()
+		forbidden := httpx.ErrorCode(&http.Response{StatusCode: http.StatusForbidden, Status: "403 Forbidden"})
+		c := completion{err: forbidden}
+		err := runners.RunOne(ctx, 99, 0, httpx.NewFixedStatusClient(http.StatusNotImplemented), rm, &dirs, reload, runners.QueueOptionCompletion(&c))
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.Equal(t, 1, c.calls)
+
+		running, err := os.ReadDir(dirs.Running)
+		require.NoError(t, err)
+		require.Empty(t, running)
 	})
 
 	t.Run("mounts_an_entry_nested_in_the_archive", func(t *testing.T) {

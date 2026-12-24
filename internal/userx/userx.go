@@ -81,6 +81,17 @@ func DefaultConfigLocation(rel string) string {
 	)
 }
 
+// DefaultDataLocation is DefaultConfigLocation(rel) when it exists, otherwise rel within the directory packages install
+// their data into.
+func DefaultDataLocation(rel string) string {
+	path := DefaultConfigLocation(rel)
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return filepath.Join("/usr/share", DefaultDir, rel)
+	}
+
+	return path
+}
+
 // DefaultConfigDirectory standard config directory for storing data.
 func DefaultConfigDirectory(rel ...string) string {
 	user := CurrentUserOrDefault(Root())

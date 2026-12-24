@@ -24,3 +24,19 @@ func TestDefaultDirLocation(t *testing.T) {
 		require.Equal(t, filepath.Join(dir, DefaultDir, "wasi.mod.d"), DefaultConfigLocation("wasi.mod.d"))
 	})
 }
+
+func TestDefaultDataLocation(t *testing.T) {
+	t.Run("prefers the configured location", func(t *testing.T) {
+		config := t.TempDir()
+		t.Setenv("CONFIG_DIRECTORY", config)
+		require.NoError(t, os.MkdirAll(filepath.Join(config, DefaultDir, "wasi.mod.d"), 0700))
+		require.Equal(t, filepath.Join(config, DefaultDir, "wasi.mod.d"), DefaultDataLocation("wasi.mod.d"))
+	})
+
+	t.Run("falls back to the packaged data", func(t *testing.T) {
+		config := t.TempDir()
+		t.Setenv("CONFIG_DIRECTORY", config)
+		require.NoError(t, os.Mkdir(filepath.Join(config, DefaultDir), 0700))
+		require.Equal(t, filepath.Join("/usr/share", DefaultDir, "wasi.mod.d"), DefaultDataLocation("wasi.mod.d"))
+	})
+}

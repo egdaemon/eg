@@ -14,6 +14,8 @@ eg wasi run <module>
 The modules in the wasi module directory (`wasi.mod.d`, see `interp/runtime/wasi/wasimod`) are loaded before the
 module runs, the same as `interp`. Each `*.wasi` file is instantiated under its file name, so the module binds to its
 exports with `go:wasmimport`. Install the coreutils reactor there as `egcoreutils.wasi` for `fficoreutils.Cmd`.
+Without a `wasi.mod.d` in the config directory the modules come from `/usr/share/eg/wasi.mod.d`, where the
+`egcoreutils` package installs the reactor.
 
 The modules see the same directories as the module (the well known workspace directories, same layout as `interp`).
 

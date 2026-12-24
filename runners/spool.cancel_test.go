@@ -52,7 +52,7 @@ func TestWatchCancel(t *testing.T) {
 
 		select {
 		case <-ctx.Done():
-			require.ErrorIs(t, context.Cause(ctx), ErrCancelled)
+			require.ErrorIs(t, context.Cause(ctx), ErrCancelled())
 		case <-time.After(5 * time.Second):
 			t.Fatal("context was not cancelled")
 		}
@@ -66,14 +66,14 @@ func TestWatchCancel(t *testing.T) {
 		require.NoError(t, err)
 		defer stop()
 
-		require.ErrorIs(t, context.Cause(ctx), ErrCancelled)
+		require.ErrorIs(t, context.Cause(ctx), ErrCancelled())
 	})
 
 	t.Run("stopping does not mark the workload cancelled", func(t *testing.T) {
 		ctx, stop, err := watchcancel(t.Context(), t.TempDir())
 		require.NoError(t, err)
 		stop()
-		require.NotErrorIs(t, context.Cause(ctx), ErrCancelled)
+		require.NotErrorIs(t, context.Cause(ctx), ErrCancelled())
 	})
 }
 

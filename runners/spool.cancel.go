@@ -30,7 +30,7 @@ func watchcancel(ctx context.Context, dir string) (context.Context, context.Canc
 
 	// the marker may have been created before the watch was established.
 	if IsCancelled(dir) {
-		cancel(ErrCancelled)
+		cancel(ErrCancelled())
 	}
 
 	go func() {
@@ -47,7 +47,7 @@ func watchcancel(ctx context.Context, dir string) (context.Context, context.Canc
 
 				if evt.Op.Has(fsnotify.Create) && filepath.Base(evt.Name) == cancelmarker {
 					log.Println("cancellation requested", dir)
-					cancel(ErrCancelled)
+					cancel(ErrCancelled())
 					return
 				}
 			case err, ok := <-watcher.Errors:

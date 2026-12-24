@@ -16,7 +16,7 @@ func TestStateInit(t *testing.T) {
 		ws := workspaces.Context{RuntimeDir: t.TempDir()}
 		next := idle(metadata{})
 
-		result := initialize(&computeapi.Enqueued{AccountId: "acct", Id: "init"}, metadata{}, "bucket", ws, next).Update(t.Context())
+		result := initialize(workloadstate{Enqueued: &computeapi.Enqueued{AccountId: "acct", Id: "init"}}, metadata{}, "bucket", ws, next).Update(t.Context())
 
 		require.Equal(t, next, result)
 		require.FileExists(t, filepath.Join(ws.RuntimeDir, DaemonLogName))

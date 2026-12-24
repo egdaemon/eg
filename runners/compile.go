@@ -152,11 +152,11 @@ func compilebegin(md compilemetadata, dir string) state {
 
 	job := compilejob{compilemetadata: md, dir: dir, token: ReadCandidateToken(dir), req: &req}
 
-	return status(md.authclient, job.token, StatusCompiling, req.Enqueued, statecompiling{compilejob: job})
+	return status(md.authclient, job.token, StatusCompiling, workloadstate{Enqueued: req.Enqueued}, statecompiling{compilejob: job})
 }
 
 func compilefailed(job compilejob, cause error) state {
-	return status(job.authclient, job.token, StatusFailed, job.req.Enqueued, job.done(job.dir, cause))
+	return status(job.authclient, job.token, StatusFailed, workloadstate{Enqueued: job.req.Enqueued}, job.done(job.dir, cause))
 }
 
 // statecompiling clones and compiles the workload's source into its archive.
@@ -332,7 +332,7 @@ func (t statehandoff) Update(ctx context.Context) state {
 
 	log.Println("compiling workload completed", t.dir)
 
-	return status(t.authclient, t.token, StatusQueued, t.req.Enqueued, t.done(t.dir, nil))
+	return status(t.authclient, t.token, StatusQueued, workloadstate{Enqueued: t.req.Enqueued}, t.done(t.dir, nil))
 }
 
 // compilediscard clears a completed compile job from the compile spool,

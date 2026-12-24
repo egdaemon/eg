@@ -125,6 +125,12 @@ func (t localdownloader) Download(ctx context.Context) (err error) {
 	}
 }
 
+type workloadstate struct {
+	*computeapi.Enqueued
+	initiated time.Time
+	deadline  time.Time
+}
+
 type metadata struct {
 	id           int
 	logVerbosity int
@@ -484,8 +490,6 @@ func recover(_ context.Context, md metadata) error {
 func beginwork(ctx context.Context, md metadata, dir string) state {
 	var (
 		err      error
-		ws       workspaces.Context
-		archive  *os.File
 		encoded  []byte
 		workload = &computeapi.EnqueuedDequeueResponse{
 			Enqueued: &computeapi.Enqueued{Entry: "main.wasm"},
@@ -532,13 +536,60 @@ func beginwork(ctx context.Context, md metadata, dir string) state {
 
 	md.rm.Reserve(NewRuntimeResourcesFromDequeued(workload.Enqueued))
 
-	if archive, err = os.Open(filepath.Join(dir, "archive.tar.gz")); err != nil {
-		return completed(workload.Enqueued, md, bucket, ws, 0, errorsx.Wrap(err, "unable to read archive"))
+	return stateprepare{
+		metadata:    md,
+		workload:    workload.Enqueued,
+		accesstoken: workload.AccessToken,
+		bucket:      bucket,
+		dir:         dir,
+	}
+}
+
+// stateprepare readies the workload to run: sets up the workspace, unpacks the archive, builds the environment and the agent.
+type stateprepare struct {
+	metadata
+	workload    *computeapi.Enqueued
+	accesstoken string
+	bucket      string
+	dir         string
+}
+
+// failed records the cause within the log of the workload, which is uploaded on completion, before completing.
+func (t stateprepare) failed(work workloadstate, ws workspaces.Context, cause error) state {
+	logdst, err := os.OpenFile(filepath.Join(ws.RuntimeDir, DaemonLogName), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0600)
+	if err != nil {
+		log.Println(errorsx.Wrap(err, "unable to record failure in the workload logs"))
+		return completed(work, t.metadata, t.bucket, ws, 0, cause)
+	}
+	defer logdst.Close()
+
+	log.New(logdst, "", log.Flags()).Println(cause)
+
+	return completed(work, t.metadata, t.bucket, ws, 0, cause)
+}
+
+func (t stateprepare) Update(ctx context.Context) state {
+	var (
+		err     error
+		ragent  *Agent
+		ws      workspaces.Context
+		archive *os.File
+	)
+
+	ts := time.Now()
+	work := workloadstate{
+		Enqueued:  t.workload,
+		initiated: ts,
+		deadline:  ts.Add(time.Duration(t.workload.Ttl) + 5*time.Minute),
+	}
+
+	if archive, err = os.Open(filepath.Join(t.dir, "archive.tar.gz")); err != nil {
+		return completed(work, t.metadata, t.bucket, ws, 0, errorsx.Wrap(err, "unable to read archive"))
 	}
 
 	// errorsx.Log(tarx.Inspect(archive))
 
-	cachedir := userx.DefaultCacheDirectory("wcache", cacheprefix(workload.Enqueued), bucket, "workloadcache")
+	cachedir := userx.DefaultCacheDirectory("wcache", cacheprefix(t.workload), t.bucket, "workloadcache")
 	log.Println("workload cachedir", cachedir)
 
 	// failures with workspace setup cannot be moved into stateinit. the runtime directory
@@ -548,27 +599,103 @@ func beginwork(ctx context.Context, md metadata, dir string) state {
 	if ws, err = workspaces.NewQueued(
 		ctx,
 		md5.New(),
-		filepath.Join(dir, workdirname),
+		filepath.Join(t.dir, workdirname),
 		eg.DefaultModuleDirectory(),
 		workspaces.OptionSymlinkCache(cachedir),
 		workspaces.OptionEnsureWorkingDirectory,
 	); err != nil {
-		return completed(workload.Enqueued, md, bucket, ws, 0, errorsx.Wrap(err, "unable to setup workspace"))
+		return completed(work, t.metadata, t.bucket, ws, 0, errorsx.Wrap(err, "unable to setup workspace"))
 	}
 
-	return initialize(workload.Enqueued, md, bucket, ws, stateprepare{
-		metadata: md,
-		workload: workload,
-		ws:       ws,
-		bucket:   bucket,
-		dir:      dir,
-		archive:  archive,
-	})
+	// stateinit continues with a nil next state, anything else is its failure.
+	if failed := initialize(work, t.metadata, t.bucket, ws, nil).Update(ctx); failed != nil {
+		return failed
+	}
+
+	// debugx.Println("workspace", spew.Sdump(ws))
+
+	if err = tarx.Unpack(ctx, ws.RuntimeDir, archive); err != nil {
+		return t.failed(work, ws, errorsx.Wrap(err, "unable to unpack archive"))
+	}
+
+	// fsx.PrintFS(os.DirFS(ws.RuntimeDir))
+
+	if err = wasix.WarmCacheDirectory(ctx, filepath.Join(ws.Root, ws.BuildDir), ws.CacheDirWazero); err != nil {
+		log.Println("unable to prewarm wasi cache", err)
+	} else {
+		log.Println("wasi cache prewarmed", ws.CacheDirWazero)
+	}
+
+	environpath := filepath.Join(ws.RuntimeDir, eg.EnvironFile)
+
+	// requesting vram implies the workload needs a gpu, in addition to whatever
+	// this daemon was configured with.
+	gpuenabled := t.metadata.gpu || t.workload.Vram > 0
+
+	// the runner resolves the secrets with its own credentials so only references
+	// travel with the workload. scheme validation is repeated here since the
+	// uris originate from the enqueuing side.
+	if err = secrets.ValidateRemote(t.workload.SecretUris...); err != nil {
+		return t.failed(work, ws, errorsx.Wrap(err, "invalid secret uris"))
+	}
+
+	gcpadc, err := gcpx.ProvisionCredentials(ctx, &http.Client{Timeout: 30 * time.Second}, ws.RuntimeDir, t.accesstoken)
+	if err != nil {
+		return t.failed(work, ws, err)
+	}
+
+	// secrets are read as the workload's account when it has a gcp identity connection.
+	envb := envx.Build().
+		FromReader(secrets.Env().GCP(gcpadc).NewReader(ctx, t.workload.SecretUris...)).
+		FromPath(environpath).
+		Var(gitx.EnvAuthEGAccessToken, t.accesstoken).
+		Var(eg.EnvCI, "true").
+		Var(eg.EnvComputeOS, runtime.GOOS).
+		Var(eg.EnvComputeArch, runtime.GOARCH).
+		Var(eg.EnvComputeRunID, t.workload.Id).
+		Var(eg.EnvComputeAccountID, t.workload.AccountId).
+		Var(eg.EnvComputeVCS, t.workload.VcsUri).
+		Var(eg.EnvComputeTTL, time.Duration(t.workload.Ttl)).
+		Var(eg.EnvComputeGPU, strconv.FormatBool(gpuenabled)).
+		Var(eg.EnvComputeLoggingVerbosity, envx.String(strconv.Itoa(t.metadata.logVerbosity), eg.EnvComputeLoggingVerbosity))
+
+	// envx.Debug(errorsx.Zero(envb.Environ())...)
+
+	if err = envb.WriteTo(environpath); err != nil {
+		return t.failed(work, ws, errorsx.Wrap(err, "failed to update environment file"))
+	}
+
+	gpu, err := AgentOptionGPU(gpuenabled)
+	if err != nil {
+		return t.failed(work, ws, errorsx.Wrap(err, "unable to configure gpu support"))
+	}
+
+	aopts := make([]AgentOption, 0, len(t.metadata.agentopts)+32)
+	aopts = append(aopts, t.metadata.agentopts...)
+	aopts = append(
+		aopts,
+		AgentOptionEGBin(errorsx.Zero(exec.LookPath(os.Args[0]))),
+		AgentOptionEnvironFile(environpath),
+		AgentOptionCores(t.workload.Cores),
+		AgentOptionMemory(t.workload.Memory),
+		AgentOptionHostOS(),
+		gpu,
+	)
+
+	m := NewManager(
+		ctx,
+	)
+
+	if ragent, err = m.NewRun(ctx, ws, t.workload.Id, aopts...); err != nil {
+		return t.failed(work, ws, errorsx.Wrap(err, "run failure"))
+	}
+
+	return status(t.metadata.authclient, ReadCandidateToken(t.dir), StatusRunning, work, staterunning{metadata: t.metadata, workload: work, ws: ws, ragent: ragent, dir: t.dir, bucket: t.bucket})
 }
 
 // initialize prepares the log and analytics of the workload before anything that can fail
 // so the cause of the failures can be reported to the user, then continues with next.
-func initialize(workload *computeapi.Enqueued, md metadata, bucket string, ws workspaces.Context, next state) stateinit {
+func initialize(workload workloadstate, md metadata, bucket string, ws workspaces.Context, next state) stateinit {
 	return stateinit{
 		workload: workload,
 		bucket:   bucket,
@@ -580,7 +707,7 @@ func initialize(workload *computeapi.Enqueued, md metadata, bucket string, ws wo
 
 type stateinit struct {
 	metadata
-	workload *computeapi.Enqueued
+	workload workloadstate
 	bucket   string
 	ws       workspaces.Context
 	next     state
@@ -588,8 +715,8 @@ type stateinit struct {
 
 func (t stateinit) Update(ctx context.Context) state {
 	var (
-		containerdir  = userx.DefaultCacheDirectory("wcache", cacheprefix(t.workload), t.bucket, "containers")
-		repocache     = userx.DefaultCacheDirectory("wcache", cacheprefix(t.workload), "repos")
+		containerdir  = userx.DefaultCacheDirectory("wcache", cacheprefix(t.workload.Enqueued), t.bucket, "containers")
+		repocache     = userx.DefaultCacheDirectory("wcache", cacheprefix(t.workload.Enqueued), "repos")
 		logpath       = filepath.Join(t.ws.RuntimeDir, DaemonLogName)
 		analyticspath = filepath.Join(t.ws.RuntimeDir, DaemonAnalyticsName)
 	)
@@ -614,124 +741,10 @@ func (t stateinit) Update(ctx context.Context) state {
 	return t.next
 }
 
-// stateprepare readies the workload to run: unpacks the archive, builds the environment and the agent.
-type stateprepare struct {
-	metadata
-	workload *computeapi.EnqueuedDequeueResponse
-	ws       workspaces.Context
-	bucket   string
-	dir      string
-	archive  *os.File
-}
-
-// failed records the cause within the log of the workload, which is uploaded on completion, before completing.
-func (t stateprepare) failed(cause error) state {
-	logdst, err := os.OpenFile(filepath.Join(t.ws.RuntimeDir, DaemonLogName), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0600)
-	if err != nil {
-		log.Println(errorsx.Wrap(err, "unable to record failure in the workload logs"))
-		return completed(t.workload.Enqueued, t.metadata, t.bucket, t.ws, 0, cause)
-	}
-	defer logdst.Close()
-
-	log.New(logdst, "", log.Flags()).Println(cause)
-
-	return completed(t.workload.Enqueued, t.metadata, t.bucket, t.ws, 0, cause)
-}
-
-func (t stateprepare) Update(ctx context.Context) state {
-	var (
-		err      error
-		ragent   *Agent
-		ws       = t.ws
-		archive  = t.archive
-		workload = t.workload
-	)
-
-	// debugx.Println("workspace", spew.Sdump(ws))
-
-	if err = tarx.Unpack(ctx, ws.RuntimeDir, archive); err != nil {
-		return t.failed(errorsx.Wrap(err, "unable to unpack archive"))
-	}
-
-	// fsx.PrintFS(os.DirFS(ws.RuntimeDir))
-
-	if err = wasix.WarmCacheDirectory(ctx, filepath.Join(ws.Root, ws.BuildDir), ws.CacheDirWazero); err != nil {
-		log.Println("unable to prewarm wasi cache", err)
-	} else {
-		log.Println("wasi cache prewarmed", ws.CacheDirWazero)
-	}
-
-	environpath := filepath.Join(ws.RuntimeDir, eg.EnvironFile)
-
-	// requesting vram implies the workload needs a gpu, in addition to whatever
-	// this daemon was configured with.
-	gpuenabled := t.metadata.gpu || workload.Enqueued.Vram > 0
-
-	// the runner resolves the secrets with its own credentials so only references
-	// travel with the workload. scheme validation is repeated here since the
-	// uris originate from the enqueuing side.
-	if err = secrets.ValidateRemote(workload.Enqueued.SecretUris...); err != nil {
-		return t.failed(errorsx.Wrap(err, "invalid secret uris"))
-	}
-
-	gcpadc, err := gcpx.ProvisionCredentials(ctx, &http.Client{Timeout: 30 * time.Second}, ws.RuntimeDir, workload.AccessToken)
-	if err != nil {
-		return t.failed(err)
-	}
-
-	// secrets are read as the workload's account when it has a gcp identity connection.
-	envb := envx.Build().
-		FromReader(secrets.Env().GCP(gcpadc).NewReader(ctx, workload.Enqueued.SecretUris...)).
-		FromPath(environpath).
-		Var(gitx.EnvAuthEGAccessToken, workload.AccessToken).
-		Var(eg.EnvCI, "true").
-		Var(eg.EnvComputeOS, runtime.GOOS).
-		Var(eg.EnvComputeArch, runtime.GOARCH).
-		Var(eg.EnvComputeRunID, workload.Enqueued.Id).
-		Var(eg.EnvComputeAccountID, workload.Enqueued.AccountId).
-		Var(eg.EnvComputeVCS, workload.Enqueued.VcsUri).
-		Var(eg.EnvComputeTTL, time.Duration(workload.Enqueued.Ttl).String()).
-		Var(eg.EnvComputeGPU, strconv.FormatBool(gpuenabled)).
-		Var(eg.EnvComputeLoggingVerbosity, envx.String(strconv.Itoa(t.metadata.logVerbosity), eg.EnvComputeLoggingVerbosity))
-
-	// envx.Debug(errorsx.Zero(envb.Environ())...)
-
-	if err = envb.WriteTo(environpath); err != nil {
-		return t.failed(errorsx.Wrap(err, "failed to update environment file"))
-	}
-
-	gpu, err := AgentOptionGPU(gpuenabled)
-	if err != nil {
-		return t.failed(errorsx.Wrap(err, "unable to configure gpu support"))
-	}
-
-	aopts := make([]AgentOption, 0, len(t.metadata.agentopts)+32)
-	aopts = append(aopts, t.metadata.agentopts...)
-	aopts = append(
-		aopts,
-		AgentOptionEGBin(errorsx.Zero(exec.LookPath(os.Args[0]))),
-		AgentOptionEnvironFile(environpath),
-		AgentOptionCores(workload.Enqueued.Cores),
-		AgentOptionMemory(workload.Enqueued.Memory),
-		AgentOptionHostOS(),
-		gpu,
-	)
-
-	m := NewManager(
-		ctx,
-	)
-
-	if ragent, err = m.NewRun(ctx, ws, workload.Enqueued.Id, aopts...); err != nil {
-		return t.failed(errorsx.Wrap(err, "run failure"))
-	}
-
-	return status(t.metadata.authclient, ReadCandidateToken(t.dir), StatusRunning, workload.Enqueued, staterunning{metadata: t.metadata, workload: workload.Enqueued, ws: ws, ragent: ragent, dir: t.dir, bucket: t.bucket})
-}
-
 // status reports the progress of a workload pushed to this runner to the
 // control plane before transitioning to next. reporting is best effort, it
 // never fails the workload.
-func status(authclient *http.Client, token string, phase string, workload *computeapi.Enqueued, next state) statestatus {
+func status(authclient *http.Client, token string, phase string, workload workloadstate, next state) statestatus {
 	return statestatus{
 		authclient: authclient,
 		token:      token,
@@ -745,12 +758,12 @@ type statestatus struct {
 	authclient *http.Client
 	token      string
 	phase      string
-	workload   *computeapi.Enqueued
+	workload   workloadstate
 	next       state
 }
 
 func (t statestatus) Update(ctx context.Context) state {
-	if err := NewStatusClient(t.authclient).Status(ctx, t.token, t.phase, t.workload); err != nil {
+	if err := NewStatusClient(t.authclient).Status(ctx, t.token, t.phase, t.workload.Enqueued); err != nil {
 		log.Println(errorsx.Wrapf(err, "unable to report workload status: %s", t.workload.Id))
 	}
 
@@ -781,7 +794,7 @@ func cachebuckets(enq *computeapi.Enqueued) iter.Seq[string] {
 
 type staterunning struct {
 	metadata
-	workload *computeapi.Enqueued
+	workload workloadstate
 	ws       workspaces.Context
 	ragent   *Agent
 	dir      string
@@ -798,8 +811,8 @@ func (t staterunning) Update(ctx context.Context) state {
 	var (
 		err          error
 		logdst       *os.File
-		containerdir = userx.DefaultCacheDirectory("wcache", cacheprefix(t.workload), t.bucket, "containers")
-		repocache    = userx.DefaultCacheDirectory("wcache", cacheprefix(t.workload), "repos")
+		containerdir = userx.DefaultCacheDirectory("wcache", cacheprefix(t.workload.Enqueued), t.bucket, "containers")
+		repocache    = userx.DefaultCacheDirectory("wcache", cacheprefix(t.workload.Enqueued), "repos")
 		logpath      = filepath.Join(t.ws.RuntimeDir, DaemonLogName)
 	)
 
@@ -836,9 +849,11 @@ func (t staterunning) Update(ctx context.Context) state {
 		// root container builds and runs it, so its storage is accounted for by containerdir. blank when it shipped none, a noop.
 		"--env", fmt.Sprintf("%s=%s", eg.EnvComputeModuleIsolate, fsx.Rebase(t.ws.RuntimeDir, eg.DefaultMountRoot(eg.RuntimeDirectory), ArchiveContainerfile)),
 	)
-	// TODO REVISIT using t.ws.RuntimeDir as moduledir.
+
 	// a failure to watch means the workload cannot be cancelled, it should still run.
-	wctx, stopwatch, err := watchcancel(ctx, t.dir)
+	dctx, expire := context.WithDeadline(ctx, t.workload.deadline)
+	defer expire()
+	wctx, stopwatch, err := watchcancel(dctx, t.dir)
 	if err != nil {
 		log.Println("workload cannot be cancelled", err)
 	}
@@ -846,8 +861,14 @@ func (t staterunning) Update(ctx context.Context) state {
 
 	// the module in the runner's root container (cmd/eg/runner.go) isolates the workload when EnvComputeModuleIsolate is set.
 	err = c8sproxy.PodmanModule(wctx, prepcmd, eg.WorkingDirectory, fmt.Sprintf("eg-%s", t.ragent.id), t.ws.RuntimeDir, nil, options...)
-	if errors.Is(context.Cause(wctx), ErrCancelled) {
-		err = ErrCancelled
+	if cause := context.Cause(wctx); errors.Is(cause, ErrCancelled()) {
+		return completed(t.workload, t.metadata, t.bucket, t.ws, time.Since(ts), cause)
+	}
+
+	// stopping the workload at its deadline surfaces as an ordinary exit failure. name it.
+	if errors.Is(context.Cause(wctx), context.DeadlineExceeded) {
+		err = errorsx.Wrapf(err, "workload timed out: exceeded its ttl of %s", time.Duration(t.workload.Ttl))
+		logger.Println(err)
 	}
 
 	return completed(t.workload, t.metadata, t.bucket, t.ws, time.Since(ts), err)
@@ -864,7 +885,7 @@ func (t statecompleted) completiontoken() string {
 	return ReadAccessToken(filepath.Dir(t.ws.Root))
 }
 
-func completed(workload *computeapi.Enqueued, md metadata, bucket string, ws workspaces.Context, duration time.Duration, cause error) statecompleted {
+func completed(workload workloadstate, md metadata, bucket string, ws workspaces.Context, duration time.Duration, cause error) statecompleted {
 	return statecompleted{
 		workload: workload,
 		bucket:   bucket,
@@ -877,7 +898,7 @@ func completed(workload *computeapi.Enqueued, md metadata, bucket string, ws wor
 
 type statecompleted struct {
 	metadata
-	workload *computeapi.Enqueued
+	workload workloadstate
 	bucket   string
 	ws       workspaces.Context
 	cause    error
@@ -912,7 +933,7 @@ func (t statecompleted) Update(ctx context.Context) state {
 	t.record(ctx, logpath)
 
 	// cancelled workloads were already completed by the control plane, there is nothing to upload.
-	if errors.Is(t.cause, ErrCancelled) {
+	if errors.Is(t.cause, ErrCancelled()) {
 		log.Println("workload cancelled", t.workload.Id)
 		return discard(t.workload, t.metadata, t.bucket, idle(t.metadata))
 	}
@@ -938,10 +959,10 @@ func (t statecompleted) record(ctx context.Context, logpath string) {
 		return
 	}
 
-	errorsx.Log(errorsx.Wrap(t.metadata.history.record(ctx, t.workload, t.cause, t.duration, logpath), "unable to record history"))
+	errorsx.Log(errorsx.Wrap(t.metadata.history.record(ctx, t.workload.Enqueued, t.cause, t.duration, logpath), "unable to record history"))
 }
 
-func discard(workload *computeapi.Enqueued, md metadata, bucket string, next state) statediscard {
+func discard(workload workloadstate, md metadata, bucket string, next state) statediscard {
 	return statediscard{
 		workload: workload,
 		bucket:   bucket,
@@ -952,7 +973,7 @@ func discard(workload *computeapi.Enqueued, md metadata, bucket string, next sta
 
 type statediscard struct {
 	metadata
-	workload *computeapi.Enqueued
+	workload workloadstate
 	bucket   string
 	n        state
 }
@@ -961,7 +982,7 @@ func (t statediscard) Update(ctx context.Context) state {
 	log.Println("discard initiated")
 	defer log.Println("discard completed")
 	defer func() {
-		t.metadata.rm.Release(NewRuntimeResourcesFromDequeued(t.workload))
+		t.metadata.rm.Release(NewRuntimeResourcesFromDequeued(t.workload.Enqueued))
 	}()
 
 	defer func() {

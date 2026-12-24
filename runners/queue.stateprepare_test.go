@@ -19,10 +19,9 @@ func TestStatePrepare(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(ws.RuntimeDir, DaemonLogName), []byte("existing\n"), 0600))
 		cause := errorsx.Wrap(errors.ErrUnsupported, "unable to configure gpu support")
 
-		result := stateprepare{
-			workload: &computeapi.EnqueuedDequeueResponse{Enqueued: &computeapi.Enqueued{Id: "prepare"}},
-			ws:       ws,
-		}.failed(cause)
+		work := workloadstate{Enqueued: &computeapi.Enqueued{Id: "prepare"}}
+
+		result := stateprepare{}.failed(work, ws, cause)
 
 		completed, ok := result.(statecompleted)
 		require.True(t, ok)

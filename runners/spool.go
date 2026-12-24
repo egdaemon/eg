@@ -28,7 +28,20 @@ const ErrRepoBlocked = errorsx.String("repo workload already active")
 
 // ErrCancelled is the cause of a workload that was cancelled. It wraps context.Canceled so
 // it is recorded as a cancelled result.
-var ErrCancelled = fmt.Errorf("workload cancelled: %w", context.Canceled)
+func ErrCancelled() error {
+	return errcancelled{}
+}
+
+// errcancelled is comparable, so every value returned by ErrCancelled matches with errors.Is.
+type errcancelled struct{}
+
+func (t errcancelled) Error() string {
+	return "workload cancelled: context canceled"
+}
+
+func (t errcancelled) Unwrap() error {
+	return context.Canceled
+}
 
 // ErrWorkloadNotFound is returned by Cancel when the workload is not in the spool.
 const ErrWorkloadNotFound = errorsx.String("workload not found")

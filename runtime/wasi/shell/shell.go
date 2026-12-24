@@ -277,7 +277,20 @@ func Run(ctx context.Context, cmds ...Command) error {
 		if ts, err := time.Now(), retry(ctx, cmd, func() error {
 			cctx, done := context.WithTimeout(ctx, cmd.timeout)
 			defer done()
-			if cause := cmd.entry(cctx, cmd.user, cmd.group, cmd.cmd, cmd.directory, cmd.environ, cmd.exec); cmd.lenient && cause != nil {
+			cause := cmd.entry(cctx, cmd.user, cmd.group, cmd.cmd, cmd.directory, cmd.environ, cmd.exec)
+
+			// name the timeout that expired, the failure of a killed command does not say why it was killed.
+			// compare against the clock, the context may not have observed its own deadline yet.
+			if deadline, ok := cctx.Deadline(); ok && cause != nil && !time.Now().Before(deadline) {
+				if parent, ok := ctx.Deadline(); ok && !parent.After(deadline) {
+					cause = errorsx.Wrap(cause, "timed out: the deadline of the context was exceeded (see the workload ttl)")
+				} else {
+					cause = errorsx.Wrapf(cause, "timed out: the command exceeded its timeout of %s", cmd.timeout)
+				}
+				log.Println(cmd.color.Red("TIMEOUT"), cause, cmd.cmd)
+			}
+
+			if cmd.lenient && cause != nil {
 				if !cmd.silent {
 					log.Println(cmd.color.Yellow("WARN"), "command failed, but lenient mode enable, ignoring", cause)
 				}

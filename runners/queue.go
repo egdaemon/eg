@@ -926,10 +926,6 @@ func (t statecompleted) Update(ctx context.Context) state {
 	}
 	defer analytics.Close()
 
-	// ensure there is a timeout eventually
-	ctx, done := context.WithTimeout(ctx, 5*time.Minute)
-	defer done()
-
 	t.record(ctx, logpath)
 
 	// cancelled workloads were already completed by the control plane, there is nothing to upload.

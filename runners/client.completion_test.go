@@ -1,6 +1,7 @@
 package runners
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,10 +12,11 @@ import (
 	"time"
 
 	"github.com/egdaemon/eg/computeapi"
+	"github.com/egdaemon/eg/internal/iox"
 	"github.com/stretchr/testify/require"
 )
 
-func TestCompletionClientUploadPresentsToken(t *testing.T) {
+func TestCompletionClientUpload(t *testing.T) {
 	t.Run("sends the access token attached to the context as a form field", func(t *testing.T) {
 		var fields map[string]string
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -37,7 +39,7 @@ func TestCompletionClientUploadPresentsToken(t *testing.T) {
 		defer srv.Close()
 
 		ctx := computeapi.ContextWithCompletionToken(t.Context(), "signed")
-		err := CompletionClient{c: srv.Client(), host: srv.URL}.Upload(ctx, "w1", time.Second, nil, strings.NewReader("logs"), strings.NewReader("analytics"))
+		err := CompletionClient{c: srv.Client(), host: srv.URL, ttl: time.Second}.Upload(ctx, "w1", time.Second, nil, strings.NewReader("logs"), strings.NewReader("analytics"))
 		require.NoError(t, err)
 		require.Equal(t, "signed", fields["access_token"])
 		require.Equal(t, "1000", fields["duration"])
@@ -59,9 +61,47 @@ func TestCompletionClientUploadPresentsToken(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		err := CompletionClient{c: srv.Client(), host: srv.URL}.Upload(t.Context(), "w1", time.Second, nil, strings.NewReader("logs"), strings.NewReader("analytics"))
+		err := CompletionClient{c: srv.Client(), host: srv.URL, ttl: time.Second}.Upload(t.Context(), "w1", time.Second, nil, strings.NewReader("logs"), strings.NewReader("analytics"))
 		require.NoError(t, err)
 		require.False(t, present)
+	})
+
+	t.Run("fails when the body stalls longer than the ttl", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// the client abandons the body part way through, the read fails.
+			_, _ = io.Copy(io.Discard, r.Body)
+		}))
+		defer srv.Close()
+
+		logs := iox.DelayReader(300*time.Millisecond, io.NopCloser(strings.NewReader("logs")))
+		err := CompletionClient{c: srv.Client(), host: srv.URL, ttl: 100 * time.Millisecond}.Upload(t.Context(), "w1", time.Second, nil, logs, strings.NewReader("analytics"))
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	})
+
+	t.Run("delivers logs and analytics when each read is within the ttl", func(t *testing.T) {
+		files := map[string]string{}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			reader, err := r.MultipartReader()
+			require.NoError(t, err)
+			for {
+				part, err := reader.NextPart()
+				if err != nil {
+					break
+				}
+				if part.FileName() != "" {
+					value, err := io.ReadAll(part)
+					require.NoError(t, err)
+					files[part.FormName()] = string(value)
+				}
+			}
+		}))
+		defer srv.Close()
+
+		logs := iox.DelayReader(10*time.Millisecond, io.NopCloser(strings.NewReader("logs")))
+		err := CompletionClient{c: srv.Client(), host: srv.URL, ttl: time.Second}.Upload(t.Context(), "w1", time.Second, nil, logs, strings.NewReader("analytics"))
+		require.NoError(t, err)
+		require.Equal(t, "logs", files["logs"])
+		require.Equal(t, "analytics", files["analytics"])
 	})
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/egdaemon/eg"
 	"github.com/egdaemon/eg/internal/errorsx"
 	"github.com/egdaemon/eg/internal/httpx"
+	"github.com/egdaemon/eg/internal/iox"
 	"github.com/egdaemon/eg/jsonx"
 )
 
@@ -42,12 +43,14 @@ func NewCompletionClient(c *http.Client) *CompletionClient {
 	return &CompletionClient{
 		c:    c,
 		host: eg.EnvAPIHostDefault(),
+		ttl:  15 * time.Second,
 	}
 }
 
 type CompletionClient struct {
 	c    *http.Client
 	host string
+	ttl  time.Duration
 }
 
 func (t CompletionClient) Upload(ctx context.Context, id string, duration time.Duration, cause error, logs io.Reader, analytics io.Reader) (err error) {
@@ -59,10 +62,9 @@ func (t CompletionClient) Upload(ctx context.Context, id string, duration time.D
 	if err != nil {
 		return err
 	}
-
 	defer body.Close()
 
-	httpreq, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("%s/c/q/%s/completed", t.host, id), body)
+	httpreq, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("%s/c/q/%s/completed", t.host, id), iox.TimeoutReader(t.ttl, body))
 	if err != nil {
 		return err
 	}

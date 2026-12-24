@@ -1,0 +1,12 @@
+#!/bin/sh
+
+set -e
+
+# remove the module older versions installed as a conffile, eg prefers it over the one in /usr/share.
+# failures are ignored since /etc/eg can be read only.
+if [ "$1" = "configure" ] && [ -n "$2" ]; then
+	rm -f /etc/eg/wasi.mod.d/egcoreutils.wasi || true
+	rmdir /etc/eg/wasi.mod.d 2>/dev/null || true
+fi
+
+#DEBHELPER#

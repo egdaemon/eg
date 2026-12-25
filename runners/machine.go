@@ -30,6 +30,7 @@ import (
 	"github.com/egdaemon/eg/transpile"
 	"github.com/egdaemon/eg/workspaces"
 	"github.com/moby/sys/user"
+	"github.com/opencontainers/go-digest"
 )
 
 // Machine runs a workload's modules in a machine booted from an egiso, with the workspace's
@@ -275,6 +276,53 @@ func (t *Machine) module(ctx context.Context, path string) (err error) {
 		Dir:         "/",
 		Environment: env,
 	}, egvm.ExecOptionStdin(os.Stdin), egvm.ExecOptionStdout(log.Writer()), egvm.ExecOptionStderr(log.Writer()))
+}
+
+// MachineRootEgiso builds the egiso of the root container src, in the context dir, as RootEgiso does, within a
+// machine booted from the egiso at uri, for a host that can not run buildah. The egiso is written to the
+// workspace's runtime directory, which the machine shares.
+func MachineRootEgiso(ctx context.Context, c *http.Client, ws workspaces.Context, uri string, dir string, src string, options ...MachineOption) (_ string, err error) {
+	var (
+		m        *Machine
+		built    *os.File
+		st       os.FileInfo
+		toc      digest.Digest
+		mounted  = eg.DefaultMountRoot("egiso.context")
+		location = filepath.Join(ws.RuntimeDir, "root.egiso")
+	)
+
+	if err = eg.PrepareRootContainer(filepath.Join(ws.RuntimeDir, "Containerfile"), src); err != nil {
+		return "", errorsx.Wrapf(err, "preparing root container failed: %s", src)
+	}
+
+	if m, err = NewMachine(ctx, c, ws, uri, log.Writer(), append(slices.Clone(options), MachineOptionVM(egvm.OptionMountReadOnly(dir, mounted)))...); err != nil {
+		return "", err
+	}
+	defer func() { err = errorsx.Compact(err, m.Close()) }()
+
+	if err = m.vm.Exec(ctx, &execproxy.ExecRequest{
+		Cmd:         "eg",
+		Arguments:   []string{"egiso", "build", "--containerfile", eg.DefaultRuntimeDirectory("Containerfile"), "--directory", mounted, eg.DefaultRuntimeDirectory("root.egiso")},
+		Dir:         "/",
+		Environment: slices.Concat(m.environ, m.moduleenv),
+	}, egvm.ExecOptionStdout(log.Writer()), egvm.ExecOptionStderr(log.Writer())); err != nil {
+		return "", errorsx.Wrapf(err, "unable to build the egiso of %s", src)
+	}
+
+	if built, err = os.Open(location); err != nil {
+		return "", errorsx.Wrap(err, "unable to open the built egiso")
+	}
+	defer built.Close()
+
+	if st, err = built.Stat(); err != nil {
+		return "", errorsx.Wrap(err, "unable to stat the built egiso")
+	}
+
+	if toc, err = egiso.Digest(io.NewSectionReader(built, 0, st.Size())); err != nil {
+		return "", errorsx.Wrap(err, "unable to digest the built egiso")
+	}
+
+	return location + "#" + toc.String(), nil
 }
 
 // NewMachines builds images and boots a machine for each module asked to run in one, as egvm.New asks: from

@@ -41,6 +41,7 @@ func boot() error {
 	var (
 		nfs      net.Listener
 		listener *os.File
+		clock    unix.Timespec
 	)
 
 	for _, m := range []struct{ source, target, fstype string }{
@@ -53,9 +54,17 @@ func boot() error {
 		}
 	}
 
-	rootinit, volumes, err := params()
+	rootinit, volumes, now, err := params()
 	if err != nil {
 		return err
+	}
+
+	// without it the root's systemd starts the clock from the time it last saved, the image's.
+	if now != 0 {
+		clock = unix.NsecToTimespec(now)
+		if err = unix.ClockSettime(unix.CLOCK_REALTIME, &clock); err != nil {
+			return fmt.Errorf("unable to set the clock: %w", err)
+		}
 	}
 
 	modules, err := filepath.Glob("/modules/*.ko")
@@ -124,16 +133,16 @@ func boot() error {
 	return fmt.Errorf("unable to exec %s: %w", rootinit, unix.Exec(rootinit, []string{rootinit}, os.Environ()))
 }
 
-// params reads the kernel's command line: the root's init, its init= else /usr/sbin/init, and the
-// paths of the volumes, its egvm.volume= in the order their disks attach.
-func params() (rootinit string, volumes []string, err error) {
+// params reads the kernel's command line: the root's init, its init= else /usr/sbin/init, the
+// paths of the volumes, its egvm.volume= in the order their disks attach, and the host's time, its egvm.time=.
+func params() (rootinit string, volumes []string, now int64, err error) {
 	var (
 		cmdline []byte
 	)
 
 	rootinit = "/usr/sbin/init"
 	if cmdline, err = os.ReadFile("/proc/cmdline"); err != nil {
-		return "", nil, err
+		return "", nil, 0, err
 	}
 	for _, param := range strings.Fields(string(cmdline)) {
 		if v, ok := strings.CutPrefix(param, "init="); ok {
@@ -142,8 +151,13 @@ func params() (rootinit string, volumes []string, err error) {
 		if v, ok := strings.CutPrefix(param, egvm.VolumeParam+"="); ok {
 			volumes = append(volumes, v)
 		}
+		if v, ok := strings.CutPrefix(param, egvm.TimeParam+"="); ok {
+			if now, err = strconv.ParseInt(v, 10, 64); err != nil {
+				return "", nil, 0, fmt.Errorf("invalid %s: %w", egvm.TimeParam, err)
+			}
+		}
 	}
-	return rootinit, volumes, nil
+	return rootinit, volumes, now, nil
 }
 
 // volume mounts the disk dev at path in the root, formatting it ext4 with the root's mkfs when it holds

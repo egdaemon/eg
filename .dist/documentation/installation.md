@@ -64,7 +64,7 @@ Install the latest [release](https://github.com/egdaemon/eg/releases/latest) fro
 brew install egdaemon/tap-bin/eg
 ```
 
-`eg compute local` runs the workload in a linux virtual machine. The first run downloads the machine's image, about 1GB, from the latest release into `~/.cache/eg/egiso.release`, and later runs reuse it until a new release publishes one. A workload with its own `.eg/Containerfile` still runs in [podman](https://podman.io) for now (`podman machine init --now`), since macOS can't build the machine's image from it.
+`eg compute local` runs the workload in a linux virtual machine. The first run downloads the machine's image, about 1GB, from the latest release into `~/.cache/eg/egiso.release`, and later runs reuse it until a new release publishes one. A workload with its own `.eg/Containerfile` first builds its machine's image within a machine booted from the release's.
 
 ### nixos
 

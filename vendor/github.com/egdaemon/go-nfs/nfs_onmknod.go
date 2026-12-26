@@ -87,7 +87,7 @@ func onMknod(ctx context.Context, w *response, userHandle Handler) error {
 			return &NFSStatusError{NFSStatusInval, err}
 		}
 
-		err = cu.Mknod(newFilePath, uint32(attrs.Mode(parent.Mode())), specData1, specData2)
+		err = cu.Mknod(newFilePath, unixmode(attrs.Mode(parent.Mode())), specData1, specData2)
 		if err != nil {
 			return &NFSStatusError{NFSStatusAccess, err}
 		}
@@ -114,7 +114,7 @@ func onMknod(ctx context.Context, w *response, userHandle Handler) error {
 		if err != nil {
 			return &NFSStatusError{NFSStatusInval, err}
 		}
-		err = cu.Mkfifo(newFilePath, uint32(attrs.Mode(parent.Mode())))
+		err = cu.Mkfifo(newFilePath, unixmode(attrs.Mode(parent.Mode())))
 		if err != nil {
 			return &NFSStatusError{NFSStatusAccess, err}
 		}

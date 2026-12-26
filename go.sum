@@ -264,6 +264,10 @@ github.com/egdaemon/gdx/konggdx v0.0.0-20261115232526-a70109276a78 h1:KRMR8rOtkB
 github.com/egdaemon/gdx/konggdx v0.0.0-20261115232526-a70109276a78/go.mod h1:sxFiDGA2e8ATW1MfyDsiVv21OwmQLMjuA5XC8iwDp3k=
 github.com/egdaemon/go-nfs v0.0.5-0.20261204165052-d3098ae29256 h1:tGhWdubx7vgHzm2t/b7qS5ee2wdGcxnHdrTuMZOyiCA=
 github.com/egdaemon/go-nfs v0.0.5-0.20261204165052-d3098ae29256/go.mod h1:uCvX5rAomVcg3G30obSNGZZ6w1LuLQvM4LAOaUYb/1E=
+github.com/egdaemon/go-nfs v0.0.5-0.20261226162209-897ae7395404 h1:J7QBEHjpRJzoyvpjDLtB84Z36iNczKp9sJwr7D9zuus=
+github.com/egdaemon/go-nfs v0.0.5-0.20261226162209-897ae7395404/go.mod h1:uCvX5rAomVcg3G30obSNGZZ6w1LuLQvM4LAOaUYb/1E=
+github.com/egdaemon/go-nfs v0.0.5-0.20261226162713-4ccf66528b9b h1:KqPXMdLsQMCmr/I4KNeda3gKteXvkA4sq53PxTrWBEE=
+github.com/egdaemon/go-nfs v0.0.5-0.20261226162713-4ccf66528b9b/go.mod h1:uCvX5rAomVcg3G30obSNGZZ6w1LuLQvM4LAOaUYb/1E=
 github.com/egdaemon/sh/v3 v3.14.1-0.20261103040545-e33e887fd27a h1:iGlPjuwVYuTIFqTFNbHIeRDArtr1Ji/Y4r5Upebpo14=
 github.com/egdaemon/sh/v3 v3.14.1-0.20261103040545-e33e887fd27a/go.mod h1:bgSyM3zQ992me4O94jt+XjZKvSzfkTlKunY2kaD6XHo=
 github.com/egdaemon/sh/x v0.0.0-20261105220106-700f29e4a1a9 h1:eAdpsqf90sDDfpwJeyUxTbRcOk0asRT34gNmEVmz3TQ=

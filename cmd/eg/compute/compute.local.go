@@ -375,6 +375,23 @@ func (t local) containerfile() (path string, err error) {
 	return path, err
 }
 
+// boot sizes a machine, and boots it with the kernel in release unless the user has one of their own in
+// egvm.Directory.
+func (t local) boot(release string) []egvm.Option {
+	var (
+		options = []egvm.Option{
+			egvm.OptionCPUs(uint(t.RuntimeResources.Cores)),
+			egvm.OptionMemory(uint64(t.RuntimeResources.Memory)),
+		}
+	)
+
+	if stringsx.Present(release) && !fsx.FileExists(filepath.Join(egvm.Directory(), "Image")) {
+		options = append(options, egvm.OptionDirectory(release))
+	}
+
+	return options
+}
+
 // machine prepares a machine booted from the egiso at uri, fetched through c, or when uri is empty, from
 // the egiso of the root container, see rootegiso.
 func (t local) machine(c *http.Client, uri string) runners.BFn {
@@ -410,17 +427,11 @@ func (t local) machine(c *http.Client, uri string) runners.BFn {
 			gcpcreds = runners.MachineOptionGcloudCredentials(ctx, envb, gcppath)
 		}
 
-		vmopts := []egvm.Option{
-			egvm.OptionCPUs(uint(t.RuntimeResources.Cores)),
-			egvm.OptionMemory(uint64(t.RuntimeResources.Memory)),
+		vmopts := append(
+			t.boot(release),
 			egvm.OptionMountReadOnly(filepath.Join(ws.Root, ws.BuildDir, ws.Module, eg.ModuleDir), eg.DefaultMountRoot(eg.RuntimeDirectory, ws.Module, eg.ModuleDir)),
 			egvm.OptionMountVolume(containers, "/var/lib/containers"),
-		}
-
-		// a kernel of the user's own in egvm.Directory wins over the release's.
-		if stringsx.Present(release) && !fsx.FileExists(filepath.Join(egvm.Directory(), "Image")) {
-			vmopts = append(vmopts, egvm.OptionDirectory(release))
-		}
+		)
 
 		// mode, user, and group of the mount are not honored yet.
 		for _, m := range usermounts {

@@ -7,7 +7,7 @@ index: 0
 
 ## Installation
 
-This document assumes you understand your local package manager/host environment and have duckdb, git, podman, gpgme, btrfs-progs and golang toolchain 1.23 (or later) installed.
+The linux instructions assume you understand your local package manager/host environment and have duckdb, git, podman, gpgme, btrfs-progs and golang toolchain 1.23 (or later) installed.
 
 ### ubuntu
 
@@ -56,15 +56,15 @@ d=$(mktemp -d) && curl -fsSL https://api.github.com/repos/egdaemon/eg/releases/l
 
 ### macosx (beta)
 
-NOTE: currently macosx support for local workloads is in beta, remote workloads is ready.
+NOTE: currently macosx support for local workloads is in beta, remote workloads is ready. Apple silicon only.
+
+Install the latest [release](https://github.com/egdaemon/eg/releases/latest) from the [tap](https://github.com/egdaemon/homebrew-tap-bin):
 
 ```bash
-# unable to connect to podman: unix:///run/eg-daemon/podman/podman.sock
-# install podman via https://podman.io/, brew unfortunately failed during initial testing.
-brew install duckdb git gpgme
-podman machine init --now
-CGO_ENABLED=1 CGO_LDFLAGS="-L/opt/homebrew/lib" go install -tags duckdb_use_lib github.com/egdaemon/eg/cmd/...@latest
+brew install egdaemon/tap-bin/eg
 ```
+
+`eg compute local` runs the workload in a linux virtual machine. The first run downloads the machine's image, about 1GB, from the latest release into `~/.cache/eg/egiso.release`, and later runs reuse it until a new release publishes one. A workload with its own `.eg/Containerfile` first builds its machine's image within a machine booted from the release's.
 
 ### nixos
 

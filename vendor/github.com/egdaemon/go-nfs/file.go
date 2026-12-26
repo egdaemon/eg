@@ -66,7 +66,65 @@ func (f FileType) String() string {
 
 // Mode provides the OS interpreted mode of the file attributes
 func (f *FileAttribute) Mode() os.FileMode {
-	return os.FileMode(f.FileMode)
+	var (
+		m = filemode(f.FileMode)
+	)
+
+	switch f.Type {
+	case FileTypeDirectory:
+		m |= os.ModeDir
+	case FileTypeLink:
+		m |= os.ModeSymlink
+	case FileTypeCharacter:
+		m |= os.ModeDevice | os.ModeCharDevice
+	case FileTypeBlock:
+		m |= os.ModeDevice
+	case FileTypeSocket:
+		m |= os.ModeSocket
+	case FileTypeFIFO:
+		m |= os.ModeNamedPipe
+	}
+
+	return m
+}
+
+// unixmode lays out m's permission, setuid, setgid and sticky bits as RFC 1813's mode3 does, the Unix
+// mode's bits, where os.FileMode keeps the last three as flags of its own.
+func unixmode(m os.FileMode) uint32 {
+	var (
+		u = uint32(m.Perm())
+	)
+
+	if m&os.ModeSetuid != 0 {
+		u |= 0o4000
+	}
+	if m&os.ModeSetgid != 0 {
+		u |= 0o2000
+	}
+	if m&os.ModeSticky != 0 {
+		u |= 0o1000
+	}
+
+	return u
+}
+
+// filemode is the os.FileMode of a mode3's permission, setuid, setgid and sticky bits, see unixmode.
+func filemode(u uint32) os.FileMode {
+	var (
+		m = os.FileMode(u) & os.ModePerm
+	)
+
+	if u&0o4000 != 0 {
+		m |= os.ModeSetuid
+	}
+	if u&0o2000 != 0 {
+		m |= os.ModeSetgid
+	}
+	if u&0o1000 != 0 {
+		m |= os.ModeSticky
+	}
+
+	return m
 }
 
 // FileCacheAttribute is the subset of FileAttribute used by
@@ -91,7 +149,7 @@ func ToFileAttribute(info os.FileInfo, filePath string) *FileAttribute {
 	f := FileAttribute{}
 
 	m := info.Mode()
-	f.FileMode = uint32(m)
+	f.FileMode = unixmode(m)
 	if info.IsDir() {
 		f.Type = FileTypeDirectory
 	} else if m&os.ModeSymlink != 0 {
@@ -212,8 +270,8 @@ func (s *SetFileAttributes) Apply(changer billy.Change, fs billy.Filesystem, fil
 	curr := ToFileAttribute(curOS, file)
 
 	if s.SetMode != nil {
-		mode := os.FileMode(*s.SetMode) & os.ModePerm
-		if mode != curr.Mode().Perm() {
+		mode := filemode(*s.SetMode)
+		if mode != filemode(curr.FileMode) {
 			if changer == nil {
 				return &NFSStatusError{NFSStatusNotSupp, os.ErrPermission}
 			}
@@ -295,7 +353,7 @@ func (s *SetFileAttributes) Apply(changer billy.Change, fs billy.Filesystem, fil
 // Mode returns a mode if specified or the provided default mode.
 func (s *SetFileAttributes) Mode(def os.FileMode) os.FileMode {
 	if s.SetMode != nil {
-		return os.FileMode(*s.SetMode) & os.ModePerm
+		return filemode(*s.SetMode)
 	}
 	return def
 }

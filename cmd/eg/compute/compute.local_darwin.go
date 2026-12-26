@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/egdaemon/eg/internal/egiso"
-	"github.com/egdaemon/eg/internal/egvm"
 	"github.com/egdaemon/eg/internal/stringsx"
 	"github.com/egdaemon/eg/internal/userx"
 	"github.com/egdaemon/eg/runners"
@@ -43,10 +42,7 @@ func (t local) rootegiso(ctx context.Context, c *http.Client, ws workspaces.Cont
 		return uri, release, nil
 	}
 
-	uri, err = runners.MachineRootEgiso(ctx, c, ws, uri, t.Dir, containerfile, runners.MachineOptionVM(append(
-		t.boot(release),
-		egvm.OptionMountVolume(userx.DefaultCacheDirectory("egvm", "egiso.containers"), "/var/lib/containers"),
-	)...))
+	uri, err = runners.MachineRootEgiso(ctx, c, ws, uri, userx.DefaultCacheDirectory("egvm", "egiso.containers"), t.Dir, containerfile, runners.MachineOptionVM(t.boot(release)...))
 	return uri, release, err
 }
 

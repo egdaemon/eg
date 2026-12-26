@@ -279,9 +279,11 @@ func (t *Machine) module(ctx context.Context, path string) (err error) {
 }
 
 // MachineRootEgiso builds the egiso of the root container src, in the context dir, as RootEgiso does, within a
-// machine booted from the egiso at uri, for a host that can not run buildah. The egiso is written to the
+// machine booted from the egiso at uri, for a host that can not run buildah. The machine keeps its container
+// storage in a volume in the host directory storage, and with it the egiso of the latest image, which RootEgiso
+// reuses while the image is unchanged and removes from the storage once it is not. The egiso is written to the
 // workspace's runtime directory, which the machine shares.
-func MachineRootEgiso(ctx context.Context, c *http.Client, ws workspaces.Context, uri string, dir string, src string, options ...MachineOption) (_ string, err error) {
+func MachineRootEgiso(ctx context.Context, c *http.Client, ws workspaces.Context, uri string, storage string, dir string, src string, options ...MachineOption) (_ string, err error) {
 	var (
 		m        *Machine
 		built    *os.File
@@ -295,7 +297,10 @@ func MachineRootEgiso(ctx context.Context, c *http.Client, ws workspaces.Context
 		return "", errorsx.Wrapf(err, "preparing root container failed: %s", src)
 	}
 
-	if m, err = NewMachine(ctx, c, ws, uri, log.Writer(), append(slices.Clone(options), MachineOptionVM(egvm.OptionMountReadOnly(dir, mounted)))...); err != nil {
+	if m, err = NewMachine(ctx, c, ws, uri, log.Writer(), append(slices.Clone(options), MachineOptionVM(
+		egvm.OptionMountReadOnly(dir, mounted),
+		egvm.OptionMountVolume(storage, "/var/lib/containers"),
+	))...); err != nil {
 		return "", err
 	}
 	defer func() { err = errorsx.Compact(err, m.Close()) }()
@@ -304,7 +309,7 @@ func MachineRootEgiso(ctx context.Context, c *http.Client, ws workspaces.Context
 		Cmd:         "eg",
 		Arguments:   []string{"egiso", "build", "--containerfile", eg.DefaultRuntimeDirectory("Containerfile"), "--directory", mounted, eg.DefaultRuntimeDirectory("root.egiso")},
 		Dir:         "/",
-		Environment: slices.Concat(m.environ, m.moduleenv),
+		Environment: slices.Concat(m.environ, m.moduleenv, []string{envx.Format(userx.EnvCacheDirectory, "/var/lib/containers/eg")}),
 	}, egvm.ExecOptionStdout(log.Writer()), egvm.ExecOptionStderr(log.Writer())); err != nil {
 		return "", errorsx.Wrapf(err, "unable to build the egiso of %s", src)
 	}

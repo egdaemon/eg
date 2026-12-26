@@ -241,10 +241,6 @@ func newstdio(options ...ExecOption) stdio {
 // volume at.
 const VolumeParam = "egvm.volume"
 
-// TimeParam names the host's time when it boots the machine, in nanoseconds since the epoch, which vminit
-// sets the machine's clock to: a macOS machine has no clock of its own to start from.
-const TimeParam = "egvm.time"
-
 // Container is the container manager a Linux machine names to its systemd, which records it in
 // /run/systemd/container.
 const Container = "egvm"
@@ -253,8 +249,9 @@ const Container = "egvm"
 // console, so systemd starts no getty on it: one would wait out its device's timeout before the
 // machine boots. systemd-fstab-generator mounts the virtio-fs devices from systemd.mount-extra, and
 // systemd-network-generator configures the machine's NAT device for networkd from ip=. Without udev
-// systemd mounts no block device, so vminit mounts the volumes from egvm.volume=, and sets the clock from
-// egvm.time=. authorized is the key root accepts over ssh.
+// systemd mounts no block device, so vminit mounts the volumes from egvm.volume=. A macOS machine has no
+// clock of its own, so systemd sets it to the host's time from systemd.clock_usec=. authorized is the key
+// root accepts over ssh.
 func (t Machine) cmdline(authorized string) string {
 	var (
 		resolv = base64.StdEncoding.EncodeToString([]byte(resolvlink))
@@ -268,7 +265,7 @@ func (t Machine) cmdline(authorized string) string {
 			"systemd.wants=systemd-networkd.service",
 			"systemd.set_credential_binary=tmpfiles.extra:" + resolv,
 			"systemd.set_credential_binary=ssh.ephemeral-authorized_keys-all:" + base64.StdEncoding.EncodeToString([]byte(authorized)),
-			fmt.Sprintf("%s=%d", TimeParam, time.Now().UnixNano()),
+			fmt.Sprintf("systemd.clock_usec=%d", time.Now().UnixMicro()),
 		}
 	)
 

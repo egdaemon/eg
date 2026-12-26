@@ -134,11 +134,12 @@ func (t *VM) Forward(ctx context.Context, host string, path string) (err error) 
 	return nil
 }
 
-// Close powers the machine off and waits for it. systemctl's forced poweroff writes out the machine's
-// filesystems, its volumes' and its root's, then powers off without systemd-shutdown, which stops every
-// process before it kills them, the NFS forwarder serving its root included, and then waits on its root
-// forever. Stopping a machine is pulling its plug, losing what it has yet to write, so Close only stops one
-// that has not powered off within a minute.
+// Close trims the machine's volumes, so their sparse images give back the space the machine freed, then
+// powers it off and waits for it. systemctl's forced poweroff writes out the machine's filesystems, its
+// volumes' and its root's, then powers off without systemd-shutdown, which stops every process before it
+// kills them, the NFS forwarder serving its root included, and then waits on its root forever. Stopping a
+// machine is pulling its plug, losing what it has yet to write, so Close only stops one that has not
+// powered off within a minute.
 func (t *VM) Close() error {
 	var (
 		ctx, done = context.WithTimeout(context.Background(), time.Minute)
@@ -146,6 +147,8 @@ func (t *VM) Close() error {
 		err       error
 	)
 	defer done()
+
+	errorsx.Log(t.Exec(ctx, &execproxy.ExecRequest{Cmd: "fstrim", Arguments: []string{"--all"}, Dir: "/"}))
 
 	// the machine powers off before sshd reports the command's exit.
 	if err = t.Exec(ctx, &execproxy.ExecRequest{Cmd: "systemctl", Arguments: []string{"poweroff", "--force", "--force"}, Dir: "/"}); !errors.As(err, &exit) {

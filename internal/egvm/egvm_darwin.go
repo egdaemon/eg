@@ -133,8 +133,16 @@ func (t *VM) Forward(ctx context.Context, host string, path string) (err error) 
 	return nil
 }
 
-// Close stops the machine and waits for it.
+// Close writes out the machine's filesystems, its volumes' and its root's, then stops it and waits for it.
+// Stopping a machine is pulling its plug: what it has yet to write is lost.
 func (t *VM) Close() error {
+	var (
+		ctx, done = context.WithTimeout(context.Background(), time.Minute)
+	)
+	defer done()
+
+	errorsx.Log(t.Exec(ctx, &execproxy.ExecRequest{Cmd: "sync", Dir: "/"}))
+
 	if t.vm.CanStop() {
 		errorsx.Log(t.vm.Stop())
 	}

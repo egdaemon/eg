@@ -243,7 +243,7 @@ func nfs4BuildAttrs(ctx context.Context, userHandle Handler, fh *nfs4FileHandle,
 		case nfs4AttrMaxWrite:
 			v = uint64(nfs4MaxWrite)
 		case nfs4AttrMode:
-			v = uint32(info.Mode().Perm())
+			v = unixmode(info.Mode())
 		case nfs4AttrNumLinks:
 			v = attr.Nlink
 		case nfs4AttrOwner:

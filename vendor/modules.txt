@@ -592,7 +592,7 @@ github.com/egdaemon/gdx/internal/langx
 github.com/egdaemon/gdx/konggdx
 github.com/egdaemon/gdx/konggdx/cmdopts
 github.com/egdaemon/gdx/konggdx/userx
-# github.com/egdaemon/go-nfs v0.0.5-0.20261204165052-d3098ae29256
+# github.com/egdaemon/go-nfs v0.0.5-0.20261226162713-4ccf66528b9b
 ## explicit; go 1.25.0
 github.com/egdaemon/go-nfs
 github.com/egdaemon/go-nfs/file

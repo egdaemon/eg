@@ -346,7 +346,7 @@ func (t runner) perform(ctx context.Context, wshost workspaces.Context, runid, p
 		errpw.CloseWithError(_err)
 	}()
 
-	hostsslcerts := langx.FirstNonZero(fsx.LocatePhysicalPath("/etc/ssl/certs", "/etc/pki/tls/certs", "/usr/share/ca-certificates"), "/etc/ssl/certs")
+	hostsslcerts := langx.FirstNonZero(fsx.LocatePhysicalPath(hostsslcertdir, "/etc/pki/tls/certs", "/usr/share/ca-certificates"), "/etc/ssl/certs")
 
 	debugx.Println("workload dir", wshost.Root, "->", eg.DefaultRootDirectory())
 	debugx.Println("cache dir", wshost.CacheDir, "->", eg.DefaultCacheDirectory())

@@ -15,8 +15,9 @@ import (
 )
 
 type filterConfig struct {
-	maxAge time.Duration
-	levels int
+	maxAge    time.Duration
+	levels    int
+	timestamp func(path string, info fs.FileInfo) time.Time
 }
 
 // FilterOption configures the behavior of Find.
@@ -37,14 +38,30 @@ func Levels(n int) FilterOption {
 	}
 }
 
+// ModTime ages entries by their modification time instead of when they were created.
+func ModTime() FilterOption {
+	return func(c *filterConfig) {
+		c.timestamp = func(_ string, info fs.FileInfo) time.Time {
+			return info.ModTime()
+		}
+	}
+}
+
+// created is when the entry was created, its modification time when the filesystem doesn't record it.
+// tools like apt set the modification times of the files they write.
+func created(path string, info fs.FileInfo) time.Time {
+	return timex.FirstNonZero(birthtime(path), info.ModTime())
+}
+
 // Find iterates over the immediate subdirectories of root, yielding those that
 // satisfy all provided filter options. A directory's age is determined by the
 // oldest entry found within it (scanned up to the configured depth).
 // The root directory itself is never yielded.
 func Find(root string, options ...FilterOption) iterx.Seq[string] {
 	cfg := &filterConfig{
-		maxAge: 0,
-		levels: math.MaxInt,
+		maxAge:    0,
+		levels:    math.MaxInt,
+		timestamp: created,
 	}
 	for _, opt := range options {
 		opt(cfg)
@@ -105,7 +122,7 @@ func Find(root string, options ...FilterOption) iterx.Seq[string] {
 				return nil
 			}
 
-			if t := timex.FirstNonZero(birthtime(filepath.Join(root, path)), info.ModTime()); t.Before(curOldest) {
+			if t := cfg.timestamp(filepath.Join(root, path), info); t.Before(curOldest) {
 				curOldest = t
 			}
 

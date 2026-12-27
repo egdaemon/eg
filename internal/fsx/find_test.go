@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -60,7 +61,7 @@ func TestFind(t *testing.T) {
 
 		require.Equal(t, []string{
 			filepath.Join(root, "old"),
-		}, collected(t, ctx, fsx.Find(root, fsx.MaxAge(1*time.Hour))))
+		}, collected(t, ctx, fsx.Find(root, fsx.ModTime(), fsx.MaxAge(1*time.Hour))))
 	})
 
 	t.Run("maxage_matches_dir_with_any_old_content", func(t *testing.T) {
@@ -76,7 +77,7 @@ func TestFind(t *testing.T) {
 
 		require.Equal(t, []string{
 			filepath.Join(root, "a"),
-		}, collected(t, ctx, fsx.Find(root, fsx.MaxAge(1*time.Hour))))
+		}, collected(t, ctx, fsx.Find(root, fsx.ModTime(), fsx.MaxAge(1*time.Hour))))
 	})
 
 	t.Run("levels_limits_depth_of_scan", func(t *testing.T) {
@@ -91,10 +92,10 @@ func TestFind(t *testing.T) {
 		// without Levels: old deep file is seen — matches
 		require.Equal(t, []string{
 			filepath.Join(root, "a"),
-		}, collected(t, ctx, fsx.Find(root, fsx.MaxAge(1*time.Hour))))
+		}, collected(t, ctx, fsx.Find(root, fsx.ModTime(), fsx.MaxAge(1*time.Hour))))
 
 		// with Levels(1): deep old.txt not scanned, only recent .keep seen — no match
-		require.Empty(t, collected(t, ctx, fsx.Find(root, fsx.MaxAge(1*time.Hour), fsx.Levels(1))))
+		require.Empty(t, collected(t, ctx, fsx.Find(root, fsx.ModTime(), fsx.MaxAge(1*time.Hour), fsx.Levels(1))))
 	})
 
 	t.Run("levels_one_scans_the_direct_children_of_each_subdir", func(t *testing.T) {
@@ -112,7 +113,22 @@ func TestFind(t *testing.T) {
 
 		require.Equal(t, []string{
 			filepath.Join(root, "a"),
-		}, collected(t, ctx, fsx.Find(root, fsx.MaxAge(1*time.Hour), fsx.Levels(1))))
+		}, collected(t, ctx, fsx.Find(root, fsx.ModTime(), fsx.MaxAge(1*time.Hour), fsx.Levels(1))))
+	})
+
+	t.Run("maxage_ignores_backdated_modification_times", func(t *testing.T) {
+		if runtime.GOOS != "linux" {
+			t.Skip("creation times are only implemented on linux")
+		}
+
+		ctx, done := testx.Context(t)
+		defer done()
+
+		root := t.TempDir()
+		// just created, as the files apt writes with modification times of its own.
+		touch(t, filepath.Join(root, "a", ".keep"), 2*time.Hour)
+
+		require.Empty(t, collected(t, ctx, fsx.Find(root, fsx.MaxAge(1*time.Hour))))
 	})
 
 	t.Run("empty_root_returns_nothing", func(t *testing.T) {

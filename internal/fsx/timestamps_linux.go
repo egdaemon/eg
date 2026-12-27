@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// birthtime is when path was created, zero when the filesystem doesn't record it.
 func birthtime(path string) time.Time {
 	var stx unix.Statx_t
 	err := unix.Statx(
@@ -20,6 +21,11 @@ func birthtime(path string) time.Time {
 	)
 	if err != nil {
 		debugx.Println("failed to retrieve birth time", err)
+		return time.Time{}
+	}
+
+	// without the bit the kernel leaves btime zeroed, which would read as 1970.
+	if stx.Mask&unix.STATX_BTIME == 0 {
 		return time.Time{}
 	}
 

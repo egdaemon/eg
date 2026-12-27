@@ -74,7 +74,7 @@ func Build(ctx context.Context, o eg.Op) error {
 			runtime.Newf("mkdir -p %s %s", cdir, builddir),
 			runtime.Newf("cp %s/PKGBUILD %s/PKGBUILD", templatedir, builddir),
 			runtime.Newf("cat %s/PKGBUILD | envsubst '${PKGVER}' | tee %s", templatedir, PKGBUILD()),
-			runtime.Newf("makepkg -f").Directory(builddir),
+			runtime.Newf("makepkg -f").Directory(builddir).Timeout(egenv.TTL()),
 			runtime.Newf("paccache -c %s -rk1", cdir),
 		),
 		egccache.PrintStatistics(runtime),
@@ -101,7 +101,7 @@ func BuildWorkload(ctx context.Context, o eg.Op) error {
 		ctx,
 		runtime.Newf("mkdir -p %s %s", cdir, builddir),
 		runtime.Newf("cp %s/PKGBUILD %s/egworkload.install %s/", templatedir, templatedir, builddir),
-		runtime.New("makepkg -f").Directory(builddir),
+		runtime.New("makepkg -f").Directory(builddir).Timeout(egenv.TTL()),
 	)
 }
 

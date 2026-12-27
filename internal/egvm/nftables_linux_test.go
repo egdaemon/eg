@@ -58,4 +58,14 @@ func TestNftables(t *testing.T) {
 			"ip daddr { 10.0.0.0/8 } drop",
 		}, rules)
 	})
+
+	t.Run("drops the private ipv4 prefixes as ipv4", func(t *testing.T) {
+		rules := reach(t, wnetruntime.PublicFirewall())
+		require.Len(t, rules, 4)
+		require.True(t, strings.HasPrefix(rules[2], "ip daddr {"))
+		require.Contains(t, rules[2], "10.0.0.0/8")
+		require.Contains(t, rules[2], "192.168.0.0/16")
+		require.True(t, strings.HasSuffix(rules[2], " drop"))
+		require.NotContains(t, rules[3], "::ffff:")
+	})
 }

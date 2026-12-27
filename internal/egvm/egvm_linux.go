@@ -303,8 +303,12 @@ func nftables(fw wnetruntime.Firewall) string {
 	return b.String()
 }
 
-// addresses writes the rules giving packets to prefixes verdict, one per address family.
-func addresses(b *strings.Builder, prefixes []netip.Prefix, verdict string) {
+// addresses writes the rules giving packets to the prefixes of rules verdict, one per address family.
+// Rules limited to a port are left out: machines are filtered by address alone.
+func addresses(b *strings.Builder, rules []wnetruntime.Rule, verdict string) {
+	rules = slicesx.Filter(func(r wnetruntime.Rule) bool { return r.Port == 0 }, rules...)
+	prefixes := slicesx.MapTransform(func(r wnetruntime.Rule) netip.Prefix { return unmap(r.Prefix) }, rules...)
+
 	for _, family := range []struct {
 		match string
 		is    func(netip.Addr) bool
@@ -318,6 +322,15 @@ func addresses(b *strings.Builder, prefixes []netip.Prefix, verdict string) {
 		}
 		fmt.Fprintf(b, "\t\t%s daddr { %s } %s\n", family.match, strings.Join(slicesx.MapTransform(netip.Prefix.String, set...), ", "), verdict)
 	}
+}
+
+// unmap is the ipv4 prefix p maps into ipv6, as wnetruntime.Firewall holds ipv4 prefixes, or p when it
+// maps none. An ip6 rule never matches an ipv4 packet, so a mapped prefix left as is filters nothing.
+func unmap(p netip.Prefix) netip.Prefix {
+	if !p.Addr().Is4In6() || p.Bits() < 96 {
+		return p
+	}
+	return netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
 }
 
 // received is the descriptor the machine sends over the socket fd.

@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/egdaemon/eg/internal/bytesx"
 	"github.com/egdaemon/eg/internal/uuidx"
 	"github.com/egdaemon/eg/jsonx"
 
@@ -65,6 +66,9 @@ const (
 	// cachedirs is how many concurrent cache/lock buckets a repo may
 	// claim at once; a workload only defers once all of them are claimed.
 	cachedirs = 8
+
+	// logUploadMaximum is the default size of the largest log uploaded for a completed workload.
+	logUploadMaximum = bytesx.Unit(bytesx.GiB)
 )
 
 type downloader interface {
@@ -134,6 +138,7 @@ type workloadstate struct {
 type metadata struct {
 	id           int
 	logVerbosity int
+	logMaximum   bytesx.Unit
 	reload       chan error
 	downloader
 	completion
@@ -172,6 +177,13 @@ func QueueOptionHistory(db *sql.DB, logs string) QueueOption {
 func QueueOptionLogVerbosity(n int) QueueOption {
 	return func(m *metadata) {
 		m.logVerbosity = n
+	}
+}
+
+// QueueOptionLogUploadMaximum bounds the log uploaded for a completed workload, the start of a larger log is dropped.
+func QueueOptionLogUploadMaximum(n bytesx.Unit) QueueOption {
+	return func(m *metadata) {
+		m.logMaximum = n
 	}
 }
 
@@ -241,6 +253,7 @@ func RunOne(ctx context.Context, id int, delay time.Duration, authclient *http.C
 					rm:         rm,
 					reload:     reload,
 					completion: noopcompletion{},
+					logMaximum: logUploadMaximum,
 					authclient: authclient,
 					downloader: localdownloader{dirs: *dirs},
 					failure: func(cause error) {
@@ -298,6 +311,7 @@ func QueueN(ctx context.Context, n int, authclient *http.Client, dirs SpoolDirs,
 				rm:         rm,
 				reload:     reload,
 				completion: noopcompletion{},
+				logMaximum: logUploadMaximum,
 				authclient: authclient,
 				downloader: localdownloader{dirs: dirs},
 				dirs:       &dirs,
@@ -934,7 +948,16 @@ func (t statecompleted) Update(ctx context.Context) state {
 		return discard(t.workload, t.metadata, t.bucket, idle(t.metadata))
 	}
 
-	if err = t.metadata.completion.Upload(computeapi.ContextWithCompletionToken(ctx, t.completiontoken()), t.workload.Id, t.duration, t.cause, logs, analytics); httpx.IsStatusError(err, http.StatusNotFound, http.StatusForbidden) != nil {
+	info, err := logs.Stat()
+	if err != nil {
+		return discard(t.workload, t.metadata, t.bucket, failure(t.metadata, errorsx.Wrap(err, "unable stat logs for upload"), idle(t.metadata)))
+	}
+
+	// the tail is what explains how the workload ended, a log within the maximum is uploaded whole.
+	maximum := int64(t.metadata.logMaximum)
+	tail := io.NewSectionReader(logs, max(info.Size()-maximum, 0), maximum)
+
+	if err = t.metadata.completion.Upload(computeapi.ContextWithCompletionToken(ctx, t.completiontoken()), t.workload.Id, t.duration, t.cause, tail, analytics); httpx.IsStatusError(err, http.StatusNotFound, http.StatusForbidden) != nil {
 		// not found means we already uploaded the results, forbidden means the access token is invalid or expired
 		// and will never be accepted, retrying forever would just spin.
 		return discard(t.workload, t.metadata, t.bucket, idle(t.metadata))

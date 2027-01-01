@@ -120,6 +120,7 @@ const (
 	EnvComputeInitiatedTimestamp     = "EG_COMPUTE_INITIATED_TIMESTAMP"             // RFC3339Nano UTC instant the billed run duration starts at.
 	EnvComputeArch                   = "EG_COMPUTE_HOST_ARCH"                       // host machine cpu architecture
 	EnvComputeOS                     = "EG_COMPUTE_HOST_OS"                         // host machine operating system
+	EnvComputeLogUploadMaximum       = "EG_COMPUTE_LOG_UPLOAD_MAXIMUM"              // largest log a runner uploads for a completed workload, the tail is kept, see the daemon's --log-upload-maximum flag.
 	EnvComputeWorkloadDirectory      = "EG_COMPUTE_WORKLOAD_DIRECTORY"              // root directory for workloads
 	EnvComputeWorkingDirectory       = "EG_COMPUTE_WORKING_DIRECTORY"               // working directory for workloads
 	EnvComputeCacheDirectory         = "EG_COMPUTE_CACHE_DIRECTORY"                 // cache directory for workloads

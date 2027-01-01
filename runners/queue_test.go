@@ -52,12 +52,16 @@ type completion struct {
 	d     time.Duration
 	err   error
 	calls int
+	logs  []byte
 }
 
 func (t *completion) Upload(ctx context.Context, id string, duration time.Duration, cause error, logs io.Reader, analytics io.Reader) (err error) {
 	t.id = id
 	t.d = duration
 	t.calls++
+	if t.logs, err = io.ReadAll(logs); err != nil {
+		return err
+	}
 	if t.err != nil {
 		return t.err
 	}
@@ -85,6 +89,27 @@ func TestQueue(t *testing.T) {
 		require.NoError(t, computex.EntryFindByID(t.Context(), db, uid.String()).Scan(&entry))
 		require.Equal(t, filepath.Join(logs, uid.String()+".log"), entry.LogsPath)
 		require.FileExists(t, entry.LogsPath)
+	})
+
+	t.Run("uploads_the_tail_of_logs_exceeding_the_maximum", func(t *testing.T) {
+		dirs := runners.NewSpoolDir(t.TempDir())
+		uid := uuidx.NewV4()
+		createTestWorkload(t, dirs.Queued, uid, "entry.wasm", testx.Read(testx.Fixture("example.1.wasm")))
+		rm := runners.NewResourceManager(runners.NewRuntimeResources())
+		reload := make(chan error, 1)
+		ctx, done := context.WithCancelCause(t.Context())
+		c := completion{done: done}
+		db := testx.MustT(migrations.Open(t.Context(), sqltestx.Path(t)))(t)
+		defer db.Close()
+		err := runners.RunOne(ctx, 99, 0, httpx.NewFixedStatusClient(http.StatusNotImplemented), rm, &dirs, reload, runners.QueueOptionCompletion(&c), runners.QueueOptionHistory(db, t.TempDir()), runners.QueueOptionLogUploadMaximum(16))
+		require.ErrorIs(t, err, context.Canceled)
+
+		var entry computex.Entry
+		require.NoError(t, computex.EntryFindByID(t.Context(), db, uid.String()).Scan(&entry))
+		complete, err := os.ReadFile(entry.LogsPath)
+		require.NoError(t, err)
+		require.Greater(t, len(complete), 16)
+		require.Equal(t, complete[len(complete)-16:], c.logs)
 	})
 
 	t.Run("discards_the_workload_when_the_completion_is_forbidden", func(t *testing.T) {

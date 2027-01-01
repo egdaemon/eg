@@ -30,6 +30,7 @@ import (
 	"github.com/egdaemon/eg/runners"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/egdaemon/eg/internal/bytesx"
 	"github.com/libp2p/go-libp2p/core/host"
 )
 
@@ -47,6 +48,7 @@ type daemon struct {
 	EnvVars       []string      `name:"env" short:"e" help:"environment variables to import"`
 	MDNSAdvertise bool          `name:"mdns-advertise" help:"advertise this daemon on the local network (multicast dns) so clients on the same network can upload to it directly, requires --uploadable" default:"false" negatable:"" env:"${env_eg_lan_mdns_advertise}"`
 	LANPeerTTL    time.Duration `name:"lan-peer-ttl" type:"durationinf" help:"how long peers that reached this daemon are remembered after they were last seen" default:"720h" env:"${env_eg_lan_peer_ttl}"`
+	LogMaximum    bytesx.Unit   `name:"log-upload-maximum" help:"largest log uploaded for a completed workload, the start of a larger log is dropped" default:"1GiB" env:"${env_eg_log_upload_maximum}"`
 	VCSCache      bool          `name:"vcs-cache" help:"mirror cloned repositories in the workload cache so repeat clones are incremental" hidden:"" default:"false" env:"${env_eg_compute_vcs_cache}"`
 	NetworkHost   bool          `name:"network-host" help:"build the root container and run workloads on the network of the daemon's container instead of a private one, required when the daemon runs inside a container that masks /proc/sys" default:"false" negatable:""`
 	PIDHost       bool          `name:"pid-host" help:"build the root container and run workloads in the pid namespace of the container the daemon runs in instead of a private one, required when the daemon runs inside a container that masks /proc" default:"false" negatable:""`
@@ -242,6 +244,7 @@ func (t daemon) Run(gctx *cmdopts.Global, tlsc *cmdopts.TLSConfig, keygen cmdopt
 			envx.Toggle(runners.AgentOptionNoop, runners.AgentOptionEnv(eg.EnvComputeModuleIsolateEgiso, "true"), t.Egiso),
 		),
 		runners.QueueOptionLogVerbosity(gctx.Verbosity),
+		runners.QueueOptionLogUploadMaximum(t.LogMaximum),
 		runners.QueueOptionGPU(t.RuntimeResources.Vram > 0),
 	)
 }

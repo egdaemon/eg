@@ -196,6 +196,7 @@ func main() {
 			"vars_workload_directory":       eg.DefaultModuleDirectory(),
 			"env_github_autotoken":          eg.EnvComputeAutoGithubToken,
 			"env_eg_compute_api_enabled":    eg.EnvComputeAPIEnabled,
+			"env_eg_log_upload_maximum":     eg.EnvComputeLogUploadMaximum,
 			"env_eg_lan_peer_ttl":           eg.EnvLANPeerTTL,
 			"env_eg_lan_mdns_advertise":     eg.EnvLANMDNSAdvertise,
 			"env_eg_compute_vcs_cache":      eg.EnvComputeVCSCache,
